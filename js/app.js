@@ -2104,40 +2104,16 @@ function lowerYear(y){let ys=String(y);let na=y===7?g7Number:y===8?g8Number:y===
 function seniorBank(key,u){
  const banks={
  essential:[
- ()=>{let h=rnd(4,12),r=rnd(20,35);return qObj('A worker earns const SECONDARY_CURRICULA={'Year 7':lowerYear(7),'Year 8':lowerYear(8),'Year 9':lowerYear(9),'Year 10':lowerYear(10),'Year 11':seniorYear(11),'Year 12':seniorYear(12)};
-function changeSecondaryYear(year){if(!SECONDARY_CURRICULA[year]) year='Year 7';CURRENT_YEAR=year;ACTIVE_CURRICULUM=SECONDARY_CURRICULA[year];try{localStorage.setItem('mmSecondaryYear',year);}catch(e){};let logo=$('nav-logo');if(logo)logo.textContent='🎓 Maths Master Snr '+year;document.title='Maths Master Snr '+year+' - Queensland 2027';showDashboard();}
-(function bootSecondary(){let sel=$('year-level-select');let saved=localStorage.getItem('mmSecondaryYear')||'Year 7';if(!SECONDARY_CURRICULA[saved]) saved='Year 7';if(sel)sel.value=saved;changeSecondaryYear(saved);})();
-
-showBonusNotification=function(){return;};
-openParentPinModal=function(){return;};
-+r+' per hour for '+h+' hours. Find gross pay in dollars.',h*r,['Gross pay = hours × hourly rate.',h+' × '+r+' = '+h*r]);},
+ ()=>{let h=rnd(4,12),r=rnd(20,35);return qObj('A worker earns $'+r+' per hour for '+h+' hours. Find gross pay in dollars.',h*r,['Gross pay = hours × hourly rate.',h+' × '+r+' = '+h*r]);},
  ()=>{let d=rnd(60,240),t=rnd(2,4);return qObj('A trip covers '+d+' km in '+t+' hours. Find average speed in km/h to 2 decimal places.',(d/t).toFixed(2),['Speed = distance ÷ time.',d+' ÷ '+t+' = '+(d/t).toFixed(2)]);},
  ()=>{let a=rnd(2,12),b=rnd(20,100);return qObj('On a plan with scale 1:'+b+', a line measures '+a+' cm. Find actual length in cm.',a*b,['Multiply plan length by scale factor.',a+' × '+b+' = '+a*b]);},
- ()=>{let p=rnd(10,90)*10,r=rnd(1,5)*5;return qObj('An item costs const SECONDARY_CURRICULA={'Year 7':lowerYear(7),'Year 8':lowerYear(8),'Year 9':lowerYear(9),'Year 10':lowerYear(10),'Year 11':seniorYear(11),'Year 12':seniorYear(12)};
-function changeSecondaryYear(year){if(!SECONDARY_CURRICULA[year]) year='Year 7';CURRENT_YEAR=year;ACTIVE_CURRICULUM=SECONDARY_CURRICULA[year];try{localStorage.setItem('mmSecondaryYear',year);}catch(e){};let logo=$('nav-logo');if(logo)logo.textContent='🎓 Maths Master Snr '+year;document.title='Maths Master Snr '+year+' - Queensland 2027';showDashboard();}
-(function bootSecondary(){let sel=$('year-level-select');let saved=localStorage.getItem('mmSecondaryYear')||'Year 7';if(!SECONDARY_CURRICULA[saved]) saved='Year 7';if(sel)sel.value=saved;changeSecondaryYear(saved);})();
-
-showBonusNotification=function(){return;};
-openParentPinModal=function(){return;};
-+p+' before a '+r+'% discount. Find the sale price in dollars.',(p*(100-r)/100).toFixed(2),['Remaining percentage = '+(100-r)+'%.',p+' × '+(100-r)+'/100 = '+(p*(100-r)/100).toFixed(2)]);}
+ ()=>{let p=rnd(10,90)*10,r=rnd(1,5)*5;return qObj('An item costs $'+p+' before a '+r+'% discount. Find the sale price in dollars.',(p*(100-r)/100).toFixed(2),['Remaining percentage = '+(100-r)+'%.',p+' × '+(100-r)+'/100 = '+(p*(100-r)/100).toFixed(2)]);}
  ],
  general:[
- ()=>{let p=rnd(10,90)*100,r=rnd(2,8),t=rnd(2,5);return qObj('Find simple interest in dollars on const SECONDARY_CURRICULA={'Year 7':lowerYear(7),'Year 8':lowerYear(8),'Year 9':lowerYear(9),'Year 10':lowerYear(10),'Year 11':seniorYear(11),'Year 12':seniorYear(12)};
-function changeSecondaryYear(year){if(!SECONDARY_CURRICULA[year]) year='Year 7';CURRENT_YEAR=year;ACTIVE_CURRICULUM=SECONDARY_CURRICULA[year];try{localStorage.setItem('mmSecondaryYear',year);}catch(e){};let logo=$('nav-logo');if(logo)logo.textContent='🎓 Maths Master Snr '+year;document.title='Maths Master Snr '+year+' - Queensland 2027';showDashboard();}
-(function bootSecondary(){let sel=$('year-level-select');let saved=localStorage.getItem('mmSecondaryYear')||'Year 7';if(!SECONDARY_CURRICULA[saved]) saved='Year 7';if(sel)sel.value=saved;changeSecondaryYear(saved);})();
-
-showBonusNotification=function(){return;};
-openParentPinModal=function(){return;};
-+p+' at '+r+'% p.a. for '+t+' years.',p*r*t/100,['I = Prt.',p+' × '+r+'/100 × '+t+' = '+p*r*t/100]);},
+ ()=>{let p=rnd(10,90)*100,r=rnd(2,8),t=rnd(2,5);return qObj('Find simple interest in dollars on $'+p+' at '+r+'% p.a. for '+t+' years.',p*r*t/100,['I = Prt.',p+' × '+r+'/100 × '+t+' = '+p*r*t/100]);},
  ()=>{let a=rnd(2,10),b=rnd(3,12),c=rnd(4,15);return qObj('Find the median of '+a+', '+b+', '+c+'.',[a,b,c].sort((x,y)=>x-y)[1],['Order the values: '+[a,b,c].sort((x,y)=>x-y).join(', '),'Select the middle value.']);},
  ()=>{let a=rnd(2,15),d=rnd(2,9),n=rnd(5,15);return qObj('An arithmetic sequence starts at '+a+' with common difference '+d+'. Find term '+n+'.',a+(n-1)*d,['Tₙ = a + (n − 1)d.',a+' + '+(n-1)+' × '+d+' = '+(a+(n-1)*d)]);},
- ()=>{let p=rnd(10,90)*100,r=rnd(2,8),t=rnd(2,6);return qObj('Find the accumulated value in dollars of const SECONDARY_CURRICULA={'Year 7':lowerYear(7),'Year 8':lowerYear(8),'Year 9':lowerYear(9),'Year 10':lowerYear(10),'Year 11':seniorYear(11),'Year 12':seniorYear(12)};
-function changeSecondaryYear(year){if(!SECONDARY_CURRICULA[year]) year='Year 7';CURRENT_YEAR=year;ACTIVE_CURRICULUM=SECONDARY_CURRICULA[year];try{localStorage.setItem('mmSecondaryYear',year);}catch(e){};let logo=$('nav-logo');if(logo)logo.textContent='🎓 Maths Master Snr '+year;document.title='Maths Master Snr '+year+' - Queensland 2027';showDashboard();}
-(function bootSecondary(){let sel=$('year-level-select');let saved=localStorage.getItem('mmSecondaryYear')||'Year 7';if(!SECONDARY_CURRICULA[saved]) saved='Year 7';if(sel)sel.value=saved;changeSecondaryYear(saved);})();
-
-showBonusNotification=function(){return;};
-openParentPinModal=function(){return;};
-+p+' invested at '+r+'% p.a. compounded annually for '+t+' years. Round to cents.',(p*(1+r/100)**t).toFixed(2),['A = P(1 + r)ⁿ.',p+' × '+(1+r/100)+'^'+t+' = '+(p*(1+r/100)**t).toFixed(2)]);}
+ ()=>{let p=rnd(10,90)*100,r=rnd(2,8),t=rnd(2,6);return qObj('Find the accumulated value in dollars of $'+p+' invested at '+r+'% p.a. compounded annually for '+t+' years. Round to cents.',(p*(1+r/100)**t).toFixed(2),['A = P(1 + r)ⁿ.',p+' × '+(1+r/100)+'^'+t+' = '+(p*(1+r/100)**t).toFixed(2)]);}
  ],
  methods:[
  ()=>{let a=rnd(2,8),b=rnd(1,9);return qObj('For f(x) = x² − '+(a+b)+'x + '+a*b+', find the sum of its roots.',a+b,['Factorise as (x − '+a+')(x − '+b+').','Roots sum to '+a+' + '+b+' = '+(a+b)]);},
