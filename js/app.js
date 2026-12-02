@@ -654,7 +654,7 @@ function doCheckAnswer(){
   }
 
   ATTEMPTS++;
-  const result = checkMultiPart(studentRaw, CUR_Q.a);
+  const result = v4Check(studentRaw, CUR_Q.a, CUR_Q.q);
 
   if(result.correct){
     MARKED='correct'; STREAK++; CORRECT++;
@@ -2135,3 +2135,14 @@ function changeSecondaryYear(year){if(!SECONDARY_CURRICULA[year]) year='Year 7';
 
 showBonusNotification=function(){return;};
 openParentPinModal=function(){return;};
+
+// V4 strict answer validation; no partial-token acceptance.
+function v4Check(studentRaw,correctRaw,question=""){
+ const clean=v=>String(v??"").trim().toLowerCase().replace(/−/g,"-").replace(/⁄/g,"/").replace(/^\$\s*/,"").replace(/\s*(?:cm²|cm³|km\/h|cm|km|minutes|degrees|°|dollars|m²|m³|m)$/,"").trim();
+ const numeric=v=>{let t=clean(v);if(/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(t))t=t.replace(/,/g,"");let m=t.match(/^(-?\d+)\s+(\d+)\/(\d+)$/);if(m)return +m[3]===0?NaN:+m[1]+(m[1].startsWith("-")?-1:1)*m[2]/m[3];m=t.match(/^(-?\d+)\s*\/\s*(-?\d+)$/);if(m)return +m[2]===0?NaN:m[1]/m[2];if(/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?%?$/.test(t))return t.endsWith("%")?Number(t.slice(0,-1))/100:Number(t);return NaN;};
+ const a=clean(studentRaw),b=clean(correctRaw);
+ const eq=(x,y)=>{let n=numeric(x),m=numeric(y);return Number.isFinite(n)&&Number.isFinite(m)?Math.abs(n-m)<=1e-9*Math.max(1,Math.abs(m)):clean(x).replace(/\s+/g,"")===clean(y).replace(/\s+/g,"");};
+ let ok=false;
+ if(a){if(/^-?\d+(?:\.\d+)?\s*,\s*-?\d+(?:\.\d+)?$/.test(b)&&!(/^-?\d{1,3},\d{3}$/.test(b))){let x=a.replace(/^\(|\)$/g,"").split(","),y=b.split(",");ok=x.length===y.length&&(x.every((v,i)=>eq(v,y[i]))||(/both solutions/i.test(question)&&x.every((v,i)=>eq(v,y[y.length-1-i]))));}else if(/percentage error/i.test(question)&&a.endsWith("%"))ok=eq(a.slice(0,-1),b);else ok=eq(a,b);}
+ return {correct:ok,partial:false,feedback:ok?"exact":a?"wrong":"empty",hint:ok?"":"Check your calculation and answer format."};
+}
