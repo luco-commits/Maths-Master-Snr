@@ -78,7 +78,36 @@ function normalise(raw) {
  * checkAnswer() — the brain.
  * Returns { correct, partial, feedback, hint }
  */
-function checkAnswer(studentRaw, correctRaw) {
+function checkAnswer(studentRaw, correctRaw, answerType) {
+  // A ratio is two ordered terms, not a number with a trailing unit.
+  const ratioPattern = /^\s*(\d+)\s*:\s*(\d+)\s*$/;
+  const expectedRatio = answerType === 'simplified-ratio' ? String(correctRaw ?? '').match(ratioPattern) : null;
+  if (expectedRatio) {
+    const input = String(studentRaw ?? '');
+    if (!input.trim()) {
+      return { correct:false, partial:false, feedback:'empty',
+        hint:'Please write both terms of the ratio, such as 2:3.' };
+    }
+    const studentRatio = input.match(ratioPattern);
+    const left = studentRatio ? Number(studentRatio[1]) : 0;
+    const right = studentRatio ? Number(studentRatio[2]) : 0;
+    if (!Number.isSafeInteger(left) || !Number.isSafeInteger(right) || left < 1 || right < 1) {
+      return { correct:false, partial:false, feedback:'wrong',
+        hint:'Write two positive whole numbers separated by a colon, such as 2:3.' };
+    }
+    const expectedLeft = Number(expectedRatio[1]), expectedRight = Number(expectedRatio[2]);
+    if (left === expectedLeft && right === expectedRight) {
+      return { correct:true, partial:false, feedback:'exact' };
+    }
+    const factor = gcd(left, right);
+    if (factor > 1 && left / factor === expectedLeft && right / factor === expectedRight) {
+      return { correct:false, partial:true, feedback:'unsimplified',
+        hint:'That ratio is equivalent. Divide both terms by their highest common factor to simplify it fully.' };
+    }
+    return { correct:false, partial:false, feedback:'wrong',
+      hint:'Check the order of the two terms and divide both by the same factor.' };
+  }
+
   const student = normalise(studentRaw);
   const correct = normalise(correctRaw);
 
@@ -177,7 +206,8 @@ function buildHint(student, correct) {
 }
 
 // Multi-part answer checker (handles answers like "(a) 3/10  (b) 1/2")
-function checkMultiPart(studentRaw, correctRaw) {
+function checkMultiPart(studentRaw, correctRaw, answerType) {
+  if (answerType === 'simplified-ratio') return checkAnswer(studentRaw, correctRaw, answerType);
   // Split by comma, semicolons, or labelled parts
   const splitCorrect = correctRaw.split(/,|;|\(.\)/).map(s=>s.trim()).filter(Boolean);
   const splitStudent = studentRaw.split(/,|;|\(.\)/).map(s=>s.trim()).filter(Boolean);
@@ -654,7 +684,7 @@ function doCheckAnswer(){
   }
 
   ATTEMPTS++;
-  const result = checkMultiPart(studentRaw, CUR_Q.a);
+  const result = checkMultiPart(studentRaw, CUR_Q.a, CUR_Q.answerType);
 
   if(result.correct){
     MARKED='correct'; STREAK++; CORRECT++;
@@ -2048,7 +2078,16 @@ function g7Number(){return pick([
 ()=>{let n=rnd(4,15);return qObj('Find the square of '+n+'.',n*n,['Square means multiply the number by itself.',n+' × '+n+' = '+n*n,'✅ '+n*n]);},
 ()=>{let p=[2,3,5,7][rnd(0,3)],q=[2,3,5][rnd(0,2)],n=p*p*q;return qObj('Write '+n+' as a product of prime factors using exponent notation.',p===q?p+'³':p+'² × '+q,['Divide by prime numbers.',n+' = '+p+' × '+p+' × '+q,'✅ '+(p===q?p+'³':p+'² × '+q)]);},
 ()=>{let a=rnd(-20,10),b=rnd(-15,15);return qObj('Calculate: '+a+' + ('+b+')',a+b,['Use the integer number line.','Start at '+a+' and move '+Math.abs(b)+' '+(b>=0?'right':'left')+'.','✅ '+(a+b)]);},
-()=>{let x=rnd(2,12),r=rnd(2,8);return qObj('Simplify the ratio '+(x*r)+':'+(r*r)+'.',x+':'+r,['Find the highest common factor: '+r+'.','Divide both terms by '+r+'.','✅ '+x+':'+r]);}]);}
+()=>{
+  const x=rnd(2,12), r=rnd(2,8);
+  const left=x*r, right=r*r, factor=gcd(left,right);
+  const answer=(left/factor)+':'+(right/factor);
+  return {...qObj('Simplify the ratio '+left+':'+right+'.',answer,[
+    'Find the highest common factor of '+left+' and '+right+': '+factor+'.',
+    'Divide both terms by '+factor+': '+left+' ÷ '+factor+' = '+(left/factor)+', and '+right+' ÷ '+factor+' = '+(right/factor)+'.',
+    '✅ '+answer
+  ]),answerType:'simplified-ratio'};
+}]);}
 function g7Algebra(){return pick([
 ()=>{let x=rnd(2,12),a=rnd(2,8),b=rnd(1,12);return qObj('Solve: '+a+'x + '+b+' = '+(a*x+b),x,['Subtract '+b+' from both sides.','Divide both sides by '+a+'.','✅ x = '+x]);},
 ()=>{let x=rnd(2,9),a=rnd(2,7),b=rnd(1,9);return qObj('Evaluate '+a+'x + '+b+' when x = '+x+'.',a*x+b,['Substitute x = '+x+'.',a+' × '+x+' + '+b+' = '+(a*x+b),'✅ '+(a*x+b)]);},
