@@ -593,7 +593,7 @@ function renderQuestion(){
 
     <div style="margin-bottom:10px">
       <span class="meta-badge" style="background:${bg};border-color:${color}44;color:${accent}">${SEL_TOPIC.acCode} · Queensland ${CURRENT_YEAR}</span>
-      <span class="meta-badge" style="background:#f8f8f8;border-color:#eee;color:#aaa">⭐⭐⭐ Core practice</span>
+      <span class="meta-badge" style="background:#f8f8f8;border-color:#eee;color:#aaa">${SNR_MODE==='exam'?'Exam practice':'Core practice'}</span>
     </div>
 
     <!-- QUESTION -->
@@ -658,6 +658,7 @@ function doCheckAnswer(){
   const result = v4Check(studentRaw, CUR_Q.a, CUR_Q.q);
 
   if(result.correct){
+    const method=$('btn-working');if(method)method.hidden=false;
     MARKED='correct'; STREAK++; CORRECT++;
     // Flash the input green
     if(typeInput){typeInput.classList.add('input-correct');typeInput.disabled=true;}
@@ -2030,7 +2031,7 @@ function buildSeniorCommandBar(){
       <div class="command-stat"><strong>${completed}</strong><small>Sessions completed</small></div>
       <div class="command-stat"><strong>${best}%</strong><small>Best result</small></div>
     </div>
-    <div style="margin-top:12px"><label for="v4-difficulty" style="color:#e7edf7;font-weight:700">Difficulty (new Space, Statistics and Probability banks)</label> <select id="v4-difficulty" onchange="setV4Difficulty(this.value)" style="max-width:100%;padding:10px;color:#e7edf7;background:#0b1424;border:1px solid #64748b;border-radius:8px;font:inherit"><option value="foundation" ${V4_DIFFICULTY==='foundation'?'selected':''}>Foundation</option><option value="intermediate" ${V4_DIFFICULTY==='intermediate'?'selected':''}>Intermediate</option><option value="advanced" ${V4_DIFFICULTY==='advanced'?'selected':''}>Advanced</option></select></div><p class="mode-description">${SNR_MODE==='exam'?'Exam mode provides one attempt per question and keeps worked solutions hidden until the response is submitted.':'Study mode provides up to three attempts and step by step support.'}</p>
+    <div style="margin-top:12px"><label for="v4-difficulty" style="color:#e7edf7;font-weight:700">Difficulty (expanded banks: Space, Statistics, Probability and senior units)</label> <select id="v4-difficulty" onchange="setV4Difficulty(this.value)" style="max-width:100%;padding:10px;color:#e7edf7;background:#0b1424;border:1px solid #64748b;border-radius:8px;font:inherit"><option value="foundation" ${V4_DIFFICULTY==='foundation'?'selected':''}>Foundation</option><option value="intermediate" ${V4_DIFFICULTY==='intermediate'?'selected':''}>Intermediate</option><option value="advanced" ${V4_DIFFICULTY==='advanced'?'selected':''}>Advanced</option></select></div><p class="mode-description">${SNR_MODE==='exam'?'Exam mode provides one attempt per question and keeps worked solutions hidden until the response is submitted.':'Study mode provides up to three attempts and step by step support.'}</p>
   </section>`;
 }
 function setSnrMode(mode){SNR_MODE=mode;localStorage.setItem('snrMode',mode);MAX_ATTEMPTS=mode==='exam'?1:3;showDashboard();}
@@ -2149,34 +2150,41 @@ function lowerYear(y){let ys=String(y);let na=y===7?g7Number:y===8?g8Number:y===
  statistics:strand('Statistics','📊','#FD79A8','#C0145A','#FFF0F6',{core:topic(V4_LOWER_LABELS[y][1],V4_LOWER_CODES[y].statistics,()=>v4LowerBank(y,'statistics',V4_DIFFICULTY))}),
  probability:strand('Probability','🎲','#FDCB6E','#B8860B','#FFFBF0',{core:topic(V4_LOWER_LABELS[y][2],V4_LOWER_CODES[y].probability,()=>v4LowerBank(y,'probability',V4_DIFFICULTY))})};}
 // V4 starter banks: selected unit skills, not exhaustive syllabus coverage.
-function seniorBank(key,u){
+function v4SeniorBank(key,u,level){
+ const k=level==="foundation"?1:level==="advanced"?3:2;
+ const rnd=(a,b)=>Math.floor(Math.random()*(b-a+1))+a;
+ const a=rnd(2,5*k),b=rnd(2,4*k),c=rnd(2,3*k+1),p=100*a, rate=b, t=k+1;
+ const q=(q,a,...steps)=>({q,a:String(a),steps:[...steps,"Answer: "+a]});
+ const money=x=>x.toFixed(2);
  const banks={
  essential:[
- ()=>{let h=rnd(4,12),r=rnd(20,35);return qObj('A worker earns $'+r+' per hour for '+h+' hours. Find gross pay in dollars.',h*r,['Gross pay = hours × hourly rate.',h+' × '+r+' = '+h*r]);},
- ()=>{let d=rnd(60,240),t=rnd(2,4);return qObj('A trip covers '+d+' km in '+t+' hours. Find average speed in km/h to 2 decimal places.',(d/t).toFixed(2),['Speed = distance ÷ time.',d+' ÷ '+t+' = '+(d/t).toFixed(2)]);},
- ()=>{let a=rnd(2,12),b=rnd(20,100);return qObj('On a plan with scale 1:'+b+', a line measures '+a+' cm. Find actual length in cm.',a*b,['Multiply plan length by scale factor.',a+' × '+b+' = '+a*b]);},
- ()=>{let p=rnd(10,90)*10,r=rnd(1,5)*5;return qObj('An item costs $'+p+' before a '+r+'% discount. Find the sale price in dollars.',(p*(100-r)/100).toFixed(2),['Remaining percentage = '+(100-r)+'%.',p+' × '+(100-r)+'/100 = '+(p*(100-r)/100).toFixed(2)]);}
+ [()=>q(`A worker earns $${20+a} per hour for ${b} hours. What is gross pay in dollars?`,(20+a)*b,`Multiply hourly pay by hours: ${20+a} × ${b}.`),()=>q(`A weekly budget is $${p}. Rent is $${40*a} and food is $${20*a}. How much remains in dollars?`,40*a,"Subtract both expenses from income."),()=>q(`Daily travel times are ${a}, ${a+b}, ${a+2*b} minutes. Find the mean.`,a+b,"Sum the three values and divide by 3.")],
+ [()=>q(`A journey of ${a*b*10} km takes ${b} hours. Find average speed in km/h.`,a*10,"Divide distance by time."),()=>q(`A car uses ${a} L per 100 km. Find litres required for ${b*100} km.`,a*b,"Multiply consumption per 100 km by the number of 100 km sections."),()=>q(`Travel times are ${a}, ${a+b}, ${a+2*b}, ${a+3*b} minutes. Find the range.`,3*b,"Subtract the smallest time from the largest.")],
+ [()=>q(`A map scale is 1:${b*100}. A path measures ${a} cm on the map. Find actual length in metres.`,a*b,"Multiply centimetres by scale, then divide by 100."),()=>q(`A room is ${a} m by ${b} m. Find floor area in square metres.`,a*b,"Area = length × width."),()=>q(`A box holds ${a} winning and ${b} losing tickets. Find the probability of a winning ticket to 3 decimal places.`,(a/(a+b)).toFixed(3),"Divide winning tickets by total tickets.")],
+ [()=>q(`A loan of $${p} charges ${rate}% simple interest each year. Find total repayment in dollars after ${t} years.`,money(p*(1+rate*t/100)),"Interest = principal × annual rate × years.","Add interest to principal."),()=>q(`A loan balance is $${p}. After paying $${a*10} each month for ${t} months with no further interest, find the balance in dollars.`,p-a*10*t,"Subtract total repayments from initial balance."),()=>q(`A repayment graph follows B = ${p} − ${10*a}m. Find the balance when m = ${t}.`,p-10*a*t,"Substitute months into the linear rule.")]
  ],
  general:[
- ()=>{let p=rnd(10,90)*100,r=rnd(2,8),t=rnd(2,5);return qObj('Find simple interest in dollars on $'+p+' at '+r+'% p.a. for '+t+' years.',p*r*t/100,['I = Prt.',p+' × '+r+'/100 × '+t+' = '+p*r*t/100]);},
- ()=>{let a=rnd(2,10),b=rnd(3,12),c=rnd(4,15);return qObj('Find the median of '+a+', '+b+', '+c+'.',[a,b,c].sort((x,y)=>x-y)[1],['Order the values: '+[a,b,c].sort((x,y)=>x-y).join(', '),'Select the middle value.']);},
- ()=>{let a=rnd(2,15),d=rnd(2,9),n=rnd(5,15);return qObj('An arithmetic sequence starts at '+a+' with common difference '+d+'. Find term '+n+'.',a+(n-1)*d,['Tₙ = a + (n − 1)d.',a+' + '+(n-1)+' × '+d+' = '+(a+(n-1)*d)]);},
- ()=>{let p=rnd(10,90)*100,r=rnd(2,8),t=rnd(2,6);return qObj('Find the accumulated value in dollars of $'+p+' invested at '+r+'% p.a. compounded annually for '+t+' years. Round to cents.',(p*(1+r/100)**t).toFixed(2),['A = P(1 + r)ⁿ.',p+' × '+(1+r/100)+'^'+t+' = '+(p*(1+r/100)**t).toFixed(2)]);}
+ [()=>q(`Find simple interest on $${p} at ${rate}% per annum for ${t} years, in dollars.`,money(p*rate*t/100),"I = Prt."),()=>q(`A tank is ${a} m long, ${b} m wide and ${c} m high. Find volume in cubic metres.`,a*b*c,"Multiply the three dimensions."),()=>q(`A taxi costs $${a} plus $${b} per kilometre. Find the distance in km when the fare is $${a+b*c}.`,c,"Subtract the fixed charge and divide by the per-kilometre charge.")],
+ [()=>q(`A ladder reaches ${3*a} m up a wall and its foot is ${4*a} m away. Find ladder length in metres.`,5*a,"Use Pythagoras: square both legs, add and take the square root."),()=>q(`A matrix has first row [${a}, ${b}] and second row [${c}, ${a+b}]. Find the determinant.`,a*(a+b)-b*c,"For a 2 × 2 matrix, determinant = top-left × bottom-right − top-right × bottom-left."),()=>q(`Find the median of ${a}, ${a+b}, ${a+2*b}, ${a+3*b}, ${a+4*b}.`,a+2*b,"The median is the middle ordered observation.")],
+ [()=>q(`An arithmetic sequence starts at ${a} and increases by ${b}. Find term ${c+2}.`,a+(c+1)*b,"Use Tₙ = a + (n − 1)d."),()=>q(`A regression model predicts y = ${a} + ${b}x. Find the predicted y when x = ${c}.`,a+b*c,"Substitute x into the regression equation."),()=>q(`Quarterly sales were ${a*10}, ${b*10} and ${c*10}. Find the 3-point moving average to 2 decimal places.`,((a+b+c)*10/3).toFixed(2),"Sum the three observations and divide by 3.")],
+ [()=>q(`Invest $${p} at ${rate}% p.a., compounded annually for ${t} years. Find final value in dollars, to cents.`,money(p*(1+rate/100)**t),"Use A = P(1 + r)ⁿ."),()=>q(`A connected tree network has ${a+b} vertices. Find its number of edges.`,a+b-1,"A tree with n vertices has n − 1 edges."),()=>q(`Routes A–B and B–C cost ${a} and ${b}. Direct A–C costs ${a+b+c}. Find cheapest cost from A to C.`,a+b,"Compare direct cost with the sum of costs through B.")]
  ],
  methods:[
- ()=>{let a=rnd(2,8),b=rnd(1,9);return qObj('For f(x) = x² − '+(a+b)+'x + '+a*b+', find the sum of its roots.',a+b,['Factorise as (x − '+a+')(x − '+b+').','Roots sum to '+a+' + '+b+' = '+(a+b)]);},
- ()=>{let a=rnd(1,8),b=rnd(1,9),x=rnd(1,6);return qObj('Find the gradient of f(x) = '+a+'x² + '+b+'x at x = '+x+'.',2*a*x+b,['Differentiate: f′(x) = '+2*a+'x + '+b+'.','Substitute x = '+x+': '+(2*a*x+b)]);},
- ()=>{let n=rnd(5,20),p=rnd(1,9)/10;return qObj('For X ~ Bin('+n+', '+p+'), find E(X).',(n*p).toFixed(1),['E(X) = np.',n+' × '+p+' = '+(n*p).toFixed(1)]);},
- ()=>{let m=rnd(2,8),a=rnd(1,5),b=a+rnd(1,5);return qObj('Evaluate the definite integral of '+m+'x from '+a+' to '+b+'.',m*(b*b-a*a)/2,['Antiderivative = '+m+'/2 × x².','Evaluate upper minus lower: '+m+'/2 × ('+b*b+' − '+a*a+') = '+m*(b*b-a*a)/2]);}
+ [()=>q(`Find the sum of roots of x² − ${a+b}x + ${a*b} = 0.`,a+b,`Factorise as (x − ${a})(x − ${b}).`,"Add the roots."),()=>q(`Evaluate f(${c}) for f(x) = ${a}x² + ${b}.`,a*c*c+b,"Substitute x and square before multiplying."),()=>q(`A fair die is rolled twice. Find the probability of two sixes as a fraction.`,"1/36","Multiply 1/6 by 1/6.")],
+ [()=>q(`Find f′(${c}) for f(x) = ${a}x² + ${b}x.`,2*a*c+b,`Power rule: f′(x) = ${2*a}x + ${b}.`,"Substitute x."),()=>q(`Solve ${a}^x = ${a**t}.`,t,"Express both sides using the same base."),()=>q(`Find the derivative of f(x) = ${a}x² + ${b}x.`,`${2*a}x + ${b}`,"Apply the power rule to both terms.")],
+ [()=>q(`Evaluate the definite integral of ${a}x from 0 to ${c}.`,a*c*c/2,`An antiderivative is ${a}/2 × x².`,"Evaluate at the upper limit and subtract the value at zero."),()=>q(`X is binomial with n = ${a*10}, p = 0.${b%8+1}. Find E(X).`,a*(b%8+1),"E(X) = np."),()=>q(`Find the stationary x-coordinate of f(x) = x² − ${2*a}x + ${b}.`,a,"Set f′(x) = 2x − "+2*a+" equal to zero.")],
+ [()=>q(`Evaluate the definite integral of ${a}x² from 0 to ${3*c}.`,a*(3*c)**3/3,"Integrate using the power rule, then substitute the limits."),()=>q(`A normal random variable has mean ${a*10} and standard deviation ${b}. Find the z-score of ${a*10+b*c}.`,c,"z = (x − μ)/σ."),()=>q(`A sample proportion is ${a/(a+b)}. Express the corresponding percentage to 2 decimal places.`,(100*a/(a+b)).toFixed(2),"Multiply the proportion by 100.")]
  ],
  specialist:[
- ()=>{let n=rnd(4,15);return qObj('How many unordered pairs can be selected from '+n+' distinct objects?',n*(n-1)/2,['Use combinations: nC2 = n(n−1)/2.',n+' × '+(n-1)+' ÷ 2 = '+n*(n-1)/2]);},
- ()=>{let a=rnd(1,8),b=rnd(1,8);return qObj('For z = '+a+' + '+b+'i, find the squared modulus |z|².',a*a+b*b,['|z|² = real² + imaginary².',a*a+' + '+b*b+' = '+(a*a+b*b)]);},
- ()=>{let a=rnd(1,6),b=rnd(1,6),c=rnd(1,6),d=rnd(1,6),e=rnd(1,6),f=rnd(1,6);return qObj('Find the dot product of ('+[a,b,c].join(', ')+') and ('+[d,e,f].join(', ')+').',a*d+b*e+c*f,['Multiply corresponding components and sum.',a+' × '+d+' + '+b+' × '+e+' + '+c+' × '+f+' = '+(a*d+b*e+c*f)]);},
- ()=>{let a=rnd(2,8),x=rnd(1,5);return qObj('Given dy/dx = '+a+'x and y(0) = 0, find y('+x+').',a*x*x/2,['Integrate: y = '+a+'/2 × x² + C.','Initial condition gives C = 0.','Substitute x = '+x+': '+a*x*x/2]);}
- ]};return banks[key][u-1]();
+ [()=>q(`How many unordered pairs can be selected from ${a+b} distinct objects?`,(a+b)*(a+b-1)/2,"Use nC2 = n(n − 1)/2."),()=>q(`Find the dot product of (${a}, ${b}) and (${c}, ${a}).`,a*c+b*a,"Multiply matching components and add."),()=>q(`Find the determinant of the matrix with rows [${a}, ${b}] and [${c}, ${a}].`,a*a-b*c,"Multiply diagonal entries and subtract the other diagonal product.")],
+ [()=>q(`For z = ${a} + ${b}i, find |z|².`,a*a+b*b,"Squared modulus = real part squared plus imaginary part squared."),()=>q(`Find the real part of (${a} + ${b}i)(${c} + ${a}i).`,a*c-b*a,"Expand the product and use i² = −1."),()=>q(`For f(x) = x², find g(${c}) where g(x) = f(x − ${a}) + ${b}.`,(c-a)**2+b,"Shift horizontally and vertically as specified, then substitute.")],
+ [()=>q(`Find the dot product of (${a}, ${b}, ${c}) and (${c}, ${a}, ${b}).`,a*c+b*a+c*b,"Multiply corresponding coordinates and add."),()=>q(`Find the modulus squared of (${a} + ${b}i)².`,(a*a+b*b)**2,"Use |z²|² = |z|⁴."),()=>q(`A line is r = (${a}, ${b}, ${c}) + t(1, 2, 3). Find the z-coordinate at t = ${a}.`,c+3*a,"Substitute the parameter into the z component.")],
+ [()=>q(`Given dy/dx = ${a}x and y(0) = ${b}, find y(${c}).`,a*c*c/2+b,"Integrate, then use the initial condition to determine the constant."),()=>q(`A normal population has standard deviation ${a*b}. Find the standard error of the mean for sample size ${b*b}.`,a,"Standard error = σ/√n."),()=>q(`Evaluate the definite integral of ${a}x² + ${b} from 0 to ${3*c}.`,a*(3*c)**3/3+b*3*c,"Integrate each term, then evaluate at the limits.")]
+ ]};
+ const pool=banks[key][u-1];return pool[rnd(0,pool.length-1)]();
 }
-function seniorYear(y){let subjects=['Essential Mathematics','General Mathematics','Mathematical Methods','Specialist Mathematics'];let out={};subjects.forEach((s,i)=>{let key=['essential','general','methods','specialist'][i];let colors=['#FF9F43','#45B7D1','#6C5CE7','#00B894'];let topics={};for(let u of (y===11?[1,2]:[3,4]))topics['unit'+u]=topic('Unit '+u+' — selected skills','QCAA 2025 syllabus',()=>seniorBank(key,u));out[key]=strand(s,['🧮','📊','∫','Σ'][i],colors[i],colors[i],'#F7F7FF',topics);});return out;}
+const V4_UNIT_TITLES={"essential":["Number, data and money","Data and travel","Measurement, scales and chance","Graphs, data and loans"],"general":["Money, measurement and linear equations","Linear equations, trigonometry, matrices and data","Bivariate data, time series and sequences","Investing and networking"],"methods":["Surds, algebra, functions and probability","Calculus and further functions","Further calculus and introductory statistics","Further calculus, trigonometry and statistics"],"specialist":["Combinatorics, proof, vectors and matrices","Complex numbers, proof, trigonometry and functions","Further complex numbers, proof, vectors and matrices","Further calculus and statistical inference"]};
+function seniorYear(y){let subjects=['Essential Mathematics','General Mathematics','Mathematical Methods','Specialist Mathematics'];let out={};subjects.forEach((s,i)=>{let key=['essential','general','methods','specialist'][i];let colors=['#FF9F43','#45B7D1','#6C5CE7','#00B894'];let topics={};for(let u of (y===11?[1,2]:[3,4]))topics['unit'+u]=topic('Unit '+u+' — '+V4_UNIT_TITLES[key][u-1]+' (selected skills)','QCAA 2025 syllabus',()=>v4SeniorBank(key,u,V4_DIFFICULTY));out[key]=strand(s,['🧮','📊','∫','Σ'][i],colors[i],colors[i],'#F7F7FF',topics);});return out;}
 const SECONDARY_CURRICULA={'Year 7':lowerYear(7),'Year 8':lowerYear(8),'Year 9':lowerYear(9),'Year 10':lowerYear(10),'Year 11':seniorYear(11),'Year 12':seniorYear(12)};
 function changeSecondaryYear(year){if(!SECONDARY_CURRICULA[year]) year='Year 7';CURRENT_YEAR=year;ACTIVE_CURRICULUM=SECONDARY_CURRICULA[year];try{localStorage.setItem('mmSecondaryYear',year);}catch(e){};let logo=$('nav-logo');if(logo)logo.textContent='🎓 Maths Master Snr '+year;document.title='Maths Master Snr '+year+' - Queensland 2027';showDashboard();}
 (function bootSecondary(){let sel=$('year-level-select');let saved=localStorage.getItem('mmSecondaryYear')||'Year 7';if(!SECONDARY_CURRICULA[saved]) saved='Year 7';if(sel)sel.value=saved;changeSecondaryYear(saved);})();
