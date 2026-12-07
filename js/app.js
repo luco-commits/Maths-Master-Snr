@@ -2048,7 +2048,7 @@ function g7Number(){return pick([
 ()=>{let n=rnd(4,15);return qObj('Find the square of '+n+'.',n*n,['Square means multiply the number by itself.',n+' × '+n+' = '+n*n,'✅ '+n*n]);},
 ()=>{let p=[2,3,5,7][rnd(0,3)],q=[2,3,5][rnd(0,2)],n=p*p*q;return qObj('Write '+n+' as a product of prime factors using exponent notation.',p===q?p+'³':p+'² × '+q,['Divide by prime numbers.',n+' = '+p+' × '+p+' × '+q,'✅ '+(p===q?p+'³':p+'² × '+q)]);},
 ()=>{let a=rnd(-20,10),b=rnd(-15,15);return qObj('Calculate: '+a+' + ('+b+')',a+b,['Use the integer number line.','Start at '+a+' and move '+Math.abs(b)+' '+(b>=0?'right':'left')+'.','✅ '+(a+b)]);},
-()=>{let x=rnd(2,12),r=rnd(2,8);return qObj('Simplify the ratio '+(x*r)+':'+(r*r)+'.',x+':'+r,['Find the highest common factor: '+r+'.','Divide both terms by '+r+'.','✅ '+x+':'+r]);}]);}
+()=>{let x=rnd(2,12),r=rnd(2,8),a=x*r,b=r*r,g=gcd(a,b);return qObj('Simplify the ratio '+a+':'+b+'.',(a/g)+':'+(b/g),['Find the highest common factor: '+g+'.','Divide both terms by '+g+'.','✅ '+(a/g)+':'+(b/g)]);}]);}
 function g7Algebra(){return pick([
 ()=>{let x=rnd(2,12),a=rnd(2,8),b=rnd(1,12);return qObj('Solve: '+a+'x + '+b+' = '+(a*x+b),x,['Subtract '+b+' from both sides.','Divide both sides by '+a+'.','✅ x = '+x]);},
 ()=>{let x=rnd(2,9),a=rnd(2,7),b=rnd(1,9);return qObj('Evaluate '+a+'x + '+b+' when x = '+x+'.',a*x+b,['Substitute x = '+x+'.',a+' × '+x+' + '+b+' = '+(a*x+b),'✅ '+(a*x+b)]);},
@@ -2093,8 +2093,16 @@ function gProb(y){return pick([
 ()=>{let p=rnd(1,8)/10;return qObj('If P(A) = '+p.toFixed(1)+', find P(not A).',(1-p).toFixed(1),['Complementary probabilities sum to 1.','✅ '+(1-p).toFixed(1)]);}]);}
 function strand(label,emoji,color,accent,bg,topics){return {label,emoji,color,accent,bg,subStrands:{practice:{label:label+' topics',emoji,topics}}};}
 function topic(label,code,gen){return {label,acCode:code,gen};}
-function lowerYear(y){let ys=String(y);let na=y===7?g7Number:y===8?g8Number:y===9?g9Algebra:g10Algebra;let alg=y===7?g7Algebra:y===8?g8Algebra:y===9?g9Algebra:g10Algebra;let mea=y===7?g7Measure:y===8?g8Measure:y===9?g9Measure:g10Measure;return {
- number:strand('Number','🔢','#FF6B6B','#CC2200','#FFF4F4',{core:topic(y===7?'Rational numbers, integers, ratios and indices':y===8?'Real numbers, exponents and rational operations':'Real numbers and numerical reasoning','AC9M'+ys+'N',na)}),
+function g9Number(){return pick([
+()=>{let n=rnd(2,15);return qObj('Calculate √'+(n*n)+' as a real number.',n,['The principal square root is non-negative.',n+' × '+n+' = '+(n*n),'Answer: '+n]);},
+()=>{let n=[2,3,5,7,11][rnd(0,4)];return qObj('Is √'+n+' rational or irrational?','irrational',[''+n+' is not a perfect square.','Its square root cannot be expressed as a ratio of integers.']);}
+]);}
+function g10Number(){return pick([
+()=>{let n=rnd(3,12),exact=n*100,approx=n*99;return qObj('A length of 100 cm is approximated as 99 cm. If '+n+' lengths are added, what is the absolute error in cm?',exact-approx,['Exact total = '+exact+' cm.','Approximate total = '+approx+' cm.','Difference = '+(exact-approx)+' cm.']);},
+()=>{let n=rnd(2,9),exact=125*n,approx=130*n;return qObj('Each of '+n+' items costs $1.25. Estimating each as $1.30, by how many cents does the estimated total exceed the exact total?',approx-exact,['Exact total = '+exact+' cents.','Estimated total = '+approx+' cents.','Difference = '+(approx-exact)+' cents.']);}
+]);}
+function lowerYear(y){let ys=String(y);let na=y===7?g7Number:y===8?g8Number:y===9?g9Number:g10Number;let alg=y===7?g7Algebra:y===8?g8Algebra:y===9?g9Algebra:g10Algebra;let mea=y===7?g7Measure:y===8?g8Measure:y===9?g9Measure:g10Measure;return {
+ number:strand('Number','🔢','#FF6B6B','#CC2200','#FFF4F4',{core:topic(y===7?'Rational numbers, integers, ratios and indices':y===8?'Real numbers, exponents and rational operations':y===9?'Real numbers':'Effects of numerical approximation','AC9M'+ys+'N',na)}),
  algebra:strand('Algebra','🔡','#4ECDC4','#1A8A82','#F0FFFD',{core:topic(y===7?'Variables, formulas and linear equations':y===8?'Linear expressions, equations and graphs':y===9?'Quadratics and coordinate geometry':'Equations, inequalities and exponential relations','AC9M'+ys+'A',alg)}),
  measurement:strand('Measurement','📏','#45B7D1','#1A7A9A','#F0F8FF',{core:topic(y===7?'Area, volume and angle relationships':y===8?'Circles, time, rates and Pythagoras':y===9?'Prisms, cylinders, scientific notation and trigonometry':'Surface area, volume, error and trigonometry','AC9M'+ys+'M',mea)}),
  space:strand('Space','📐','#A29BFE','#5A4FCF','#F5F3FF',{core:topic('Spatial reasoning and transformations','AC9M'+ys+'SP',mea)}),
