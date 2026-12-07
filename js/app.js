@@ -2227,11 +2227,22 @@ openParentPinModal=function(){return;};
 
 // V4 strict answer validation; no partial-token acceptance.
 function v4Check(studentRaw,correctRaw,question=""){
- const clean=v=>String(v??"").trim().toLowerCase().replace(/−/g,"-").replace(/⁄/g,"/").replace(/^\$\s*/,"").replace(/\s*(?:cm²|cm³|km\/h|cm|km|minutes|degrees|°|dollars|m²|m³|m)$/,"").trim();
- const numeric=v=>{let t=clean(v);if(/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(t))t=t.replace(/,/g,"");let m=t.match(/^(-?\d+)\s+(\d+)\/(\d+)$/);if(m)return +m[3]===0?NaN:+m[1]+(m[1].startsWith("-")?-1:1)*m[2]/m[3];m=t.match(/^(-?\d+)\s*\/\s*(-?\d+)$/);if(m)return +m[2]===0?NaN:m[1]/m[2];if(/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?%?$/.test(t))return t.endsWith("%")?Number(t.slice(0,-1))/100:Number(t);return NaN;};
- const a=clean(studentRaw),b=clean(correctRaw);
- const eq=(x,y)=>{let n=numeric(x),m=numeric(y);return Number.isFinite(n)&&Number.isFinite(m)?Math.abs(n-m)<=1e-9*Math.max(1,Math.abs(m)):clean(x).replace(/\s+/g,"")===clean(y).replace(/\s+/g,"");};
- let ok=false;
- if(a){if(/^-?\d+(?:\.\d+)?\s*,\s*-?\d+(?:\.\d+)?$/.test(b)&&!(/^-?\d{1,3},\d{3}$/.test(b))){let x=a.replace(/^\(|\)$/g,"").split(","),y=b.split(",");ok=x.length===y.length&&(x.every((v,i)=>eq(v,y[i]))||(/both solutions/i.test(question)&&x.every((v,i)=>eq(v,y[y.length-1-i]))));}else if(/percentage error/i.test(question)&&a.endsWith("%"))ok=eq(a.slice(0,-1),b);else ok=eq(a,b);}
- return {correct:ok,partial:false,feedback:ok?"exact":a?"wrong":"empty",hint:ok?"":"Check your calculation and answer format."};
+ const result=ok=>({correct:ok,partial:false,feedback:ok?"exact":String(studentRaw??"").trim()?"wrong":"empty",hint:ok?"":"Check your calculation and answer format."});
+ const norm=v=>String(v??"").trim().toLowerCase().replace(/[−–]/g,"-").replace(/⁄/g,"/").replace(/²/g,"^2").replace(/³/g,"^3").replace(/×|·/g,"*").replace(/÷/g,"/").replace(/^\$\s*/,"").replace(/\s*(?:cm\^2|cm\^3|km\/h|cm|km|minutes|degrees|°|dollars|m\^2|m\^3|ml|metres|meters|litres|hours|m)\s*$/,"").trim();
+ const compact=v=>norm(v).replace(/\s+/g,"");
+ const num=v=>{let t=norm(v);if(/^[+-]?\d{1,3}(,\d{3})+(\.\d+)?$/.test(t))t=t.replace(/,/g,"");const uf={"½":"1/2","⅓":"1/3","⅔":"2/3","¼":"1/4","¾":"3/4","⅛":"1/8","⅜":"3/8","⅝":"5/8","⅞":"7/8"};t=t.replace(/[½⅓⅔¼¾⅛⅜⅝⅞]/g,x=>uf[x]);let m=t.match(/^([+-]?\d+)\s+(\d+)\s*\/\s*(\d+)$/);if(m)return +m[3]===0?NaN:+m[1]+(m[1].startsWith("-")?-1:1)*m[2]/m[3];m=t.match(/^([+-]?\d+)\s*\/\s*([+-]?\d+)$/);if(m)return +m[2]===0?NaN:m[1]/m[2];if(/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?%?$/.test(t))return t.endsWith("%")?Number(t.slice(0,-1))/100:Number(t);return NaN;};
+ const near=(x,y)=>Number.isFinite(x)&&Number.isFinite(y)&&Math.abs(x-y)<=1e-9*Math.max(1,Math.abs(y));
+ // Parse only sums of monomials, never execute student input. Reject unsupported notation.
+ const poly=v=>{let t=compact(v);if(!t||t.length>200||!/[a-z]/.test(t))return null;let parts=t.match(/[+-]?[^+-]+/g);if(!parts||parts.join("")!==t)return null;let out={};for(let part of parts){let m=part.match(/^([+-]?)(?:(\d+(?:\.\d+)?|\.\d+)\*?)?([a-z])(?:\^([0-9]+))?$/);let key,val;if(m){let exp=m[4]===undefined?1:Number(m[4]);if(exp>20)return null;key=exp?m[3]+"^"+exp:"constant";val=(m[1]==="-"?-1:1)*(m[2]===undefined?1:Number(m[2]));}else if(/^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$/.test(part)){key="constant";val=Number(part);}else return null;out[key]=(out[key]||0)+val;}return out;};
+ const eq=(a,b)=>{let x=num(a),y=num(b);if(Number.isFinite(x)||Number.isFinite(y))return near(x,y);let p=poly(a),q=poly(b);if(p&&q){return [...new Set([...Object.keys(p),...Object.keys(q)])].every(k=>near(p[k]||0,q[k]||0));}return compact(a)===compact(b)&&!/^(?:nan|infinity|undefined|[+-]?\d+\/0)$/.test(compact(b));};
+ let a=norm(studentRaw),b=norm(correctRaw);
+ if(!a||!b)return result(false);
+ // The expected tuple includes explicit comma-space separators or the question requests multiple answers.
+ const tuple=/\b(?:enter (?:both solutions|x,\s*y)|enter its new x,\s*y|enter x,\s*y,\s*z)\b/i.test(question)||/,\s+/.test(b);
+ if(tuple){const split=v=>norm(v).replace(/^\s*\(|\)\s*$/g,"").replace(/\b[xyz]\s*=\s*/g,"").split(/\s*(?:,|;|\bor\b)\s*/).filter(x=>x!=="");let x=split(a),y=split(b);if(x.length!==y.length)return result(false);if(/both solutions/i.test(question)){const remaining=[...y];for(let v of x){let i=remaining.findIndex(w=>eq(v,w));if(i<0)return result(false);remaining.splice(i,1);}return result(true);}return result(x.every((v,i)=>eq(v,y[i])));}
+ if(/^(?:solve|find (?:the )?(?:stationary x-coordinate|gradient))/i.test(question)&&/^[xy]\s*=/.test(a)&&Number.isFinite(num(b)))a=a.replace(/^[xy]\s*=\s*/,"");
+ if(/percentage|percent\b/i.test(question)&&a.endsWith("%")&&!b.endsWith("%"))a=a.slice(0,-1);
+ // A simplified ratio must be in reduced integer terms, not just equivalent.
+ if(/^\d+\s*:\s*\d+$/.test(b)){return result(compact(a)===compact(b));}
+ return result(eq(a,b));
 }
