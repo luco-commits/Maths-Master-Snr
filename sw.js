@@ -1,18 +1,18 @@
-const CACHE_NAME = 'maths-master-snr-v3-2027-ratio-hotfix-2';
-const APP_SHELL = './index.html?v=ratio-hotfix-2';
-const APP_ASSETS = [APP_SHELL,'./css/styles.css','./js/app.js?v=ratio-hotfix-2','./manifest.json','./assets/secondary-icon-192.png','./assets/secondary-icon-512.png','./assets/secondary-apple-touch-icon.png'];
-self.addEventListener('install', event => event.waitUntil((async () => {
-  const cache = await caches.open(CACHE_NAME);
-  await cache.addAll(APP_ASSETS);
-  // Serve the versioned shell even when the unversioned URL is still cached.
-  const shell = await cache.match(APP_SHELL);
-  await Promise.all([cache.put('./', shell.clone()), cache.put('./index.html', shell)]);
-  await self.skipWaiting();
-})()));
+const CACHE_NAME = 'maths-master-snr-v4-2027-curriculum';
+const APP_ASSETS = ['./','./index.html','./css/styles.css?v=v4-2027','./js/app.js?v=v4-2027','./manifest.json','./assets/secondary-icon-192.png','./assets/secondary-icon-512.png','./assets/secondary-apple-touch-icon.png'];
+self.addEventListener('install', event => event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(APP_ASSETS)).then(() => self.skipWaiting())));
 self.addEventListener('activate', event => event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(key => key.startsWith('maths-master-snr-') && key !== CACHE_NAME).map(key => caches.delete(key)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', event => {
   if (event.request.method !== 'GET') return;
-  event.respondWith(caches.match(event.request).then(cached => cached || fetch(event.request).then(response => {
-    const copy=response.clone(); caches.open(CACHE_NAME).then(cache => cache.put(event.request,copy)); return response;
-  }).catch(() => event.request.mode === 'navigate' ? caches.match('./index.html') : undefined)));
+  const url = new URL(event.request.url);
+  if (url.origin !== self.location.origin || !url.href.startsWith(self.registration.scope)) return;
+  event.respondWith((async()=>{
+    const cache=await caches.open(CACHE_NAME);
+    if(event.request.mode==='navigate'){
+      try{const response=await fetch(event.request);if(response.ok){await cache.put('./index.html',response.clone());return response;}return (await cache.match('./index.html'))||response;}
+      catch(e){return (await cache.match('./index.html'))||Response.error();}
+    }
+    const cached=await cache.match(event.request);if(cached)return cached;
+    try{const response=await fetch(event.request);if(response.ok)await cache.put(event.request,response.clone());return response;}catch(e){return Response.error();}
+  })());
 });

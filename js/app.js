@@ -78,36 +78,7 @@ function normalise(raw) {
  * checkAnswer() — the brain.
  * Returns { correct, partial, feedback, hint }
  */
-function checkAnswer(studentRaw, correctRaw, answerType) {
-  // A ratio is two ordered terms, not a number with a trailing unit.
-  const ratioPattern = /^\s*(\d+)\s*:\s*(\d+)\s*$/;
-  const expectedRatio = answerType === 'simplified-ratio' ? String(correctRaw ?? '').match(ratioPattern) : null;
-  if (expectedRatio) {
-    const input = String(studentRaw ?? '');
-    if (!input.trim()) {
-      return { correct:false, partial:false, feedback:'empty',
-        hint:'Please write both terms of the ratio, such as 2:3.' };
-    }
-    const studentRatio = input.match(ratioPattern);
-    const left = studentRatio ? Number(studentRatio[1]) : 0;
-    const right = studentRatio ? Number(studentRatio[2]) : 0;
-    if (!Number.isSafeInteger(left) || !Number.isSafeInteger(right) || left < 1 || right < 1) {
-      return { correct:false, partial:false, feedback:'wrong',
-        hint:'Write two positive whole numbers separated by a colon, such as 2:3.' };
-    }
-    const expectedLeft = Number(expectedRatio[1]), expectedRight = Number(expectedRatio[2]);
-    if (left === expectedLeft && right === expectedRight) {
-      return { correct:true, partial:false, feedback:'exact' };
-    }
-    const factor = gcd(left, right);
-    if (factor > 1 && left / factor === expectedLeft && right / factor === expectedRight) {
-      return { correct:false, partial:true, feedback:'unsimplified',
-        hint:'That ratio is equivalent. Divide both terms by their highest common factor to simplify it fully.' };
-    }
-    return { correct:false, partial:false, feedback:'wrong',
-      hint:'Check the order of the two terms and divide both by the same factor.' };
-  }
-
+function checkAnswer(studentRaw, correctRaw) {
   const student = normalise(studentRaw);
   const correct = normalise(correctRaw);
 
@@ -206,8 +177,7 @@ function buildHint(student, correct) {
 }
 
 // Multi-part answer checker (handles answers like "(a) 3/10  (b) 1/2")
-function checkMultiPart(studentRaw, correctRaw, answerType) {
-  if (answerType === 'simplified-ratio') return checkAnswer(studentRaw, correctRaw, answerType);
+function checkMultiPart(studentRaw, correctRaw) {
   // Split by comma, semicolons, or labelled parts
   const splitCorrect = correctRaw.split(/,|;|\(.\)/).map(s=>s.trim()).filter(Boolean);
   const splitStudent = studentRaw.split(/,|;|\(.\)/).map(s=>s.trim()).filter(Boolean);
@@ -488,7 +458,9 @@ function genComplementary(){
 // ═══════════════════════════════════════════════════════
 //  RENDERING
 // ═══════════════════════════════════════════════════════
+let v4CanvasObserver=null;
 function render(html){
+  if(v4CanvasObserver){v4CanvasObserver.disconnect?.();v4CanvasObserver=null;}canvas=null;ctx=null;isDrawing=false;
   const app=$('app');
   app.innerHTML=html;
   app.classList.remove('fade-up');
@@ -539,8 +511,8 @@ function showDashboard(){
     <div id="hero">
       <span class="hero-kicker">QUEENSLAND MATHEMATICS</span>
       <h1>Maths Master Snr <span>${CURRENT_YEAR}</span></h1>
-      <p class="sub">Focused practice aligned to Queensland curriculum pathways</p>
-      <p class="sub2">Build fluency, review methods and prepare for assessment.</p>
+      <p class="sub">Selected practice aligned to Queensland curriculum pathways</p>
+      <p class="sub2">Build fluency, review methods and prepare for assessment. Topic practice does not replace extended investigations, proofs or teacher assessment.</p>
     </div>
     ${buildSeniorCommandBar()}
     <h2 class="section-heading">Course content</h2>
@@ -570,7 +542,7 @@ function showStrand(k){
         onmouseleave="this.style.borderColor='#f0f0f0';this.style.boxShadow='0 2px 10px rgba(0,0,0,.04)'">
         <div>
           <div class="topic-row-title">${t.label}</div>
-          <div class="topic-row-code">${t.acCode} · 25 dynamic questions</div>
+          <div class="topic-row-code">${t.acCode} · 25 dynamic questions${v4ProgressLabel(k,ssK,tK)}</div>
         </div>
         <span class="topic-start-btn" style="background:${bg};border-color:${color}44;color:${accent}">Start →</span>
       </button>`).join('')}</div>`).join('');
@@ -623,7 +595,7 @@ function renderQuestion(){
 
     <div style="margin-bottom:10px">
       <span class="meta-badge" style="background:${bg};border-color:${color}44;color:${accent}">${SEL_TOPIC.acCode} · Queensland ${CURRENT_YEAR}</span>
-      <span class="meta-badge" style="background:#f8f8f8;border-color:#eee;color:#aaa">⭐⭐⭐ Core practice</span>
+      <span class="meta-badge" style="background:#f8f8f8;border-color:#eee;color:#aaa">${SNR_MODE==='exam'?'Exam practice':'Core practice'}</span>
     </div>
 
     <!-- QUESTION -->
@@ -649,8 +621,8 @@ function renderQuestion(){
       <button class="btn btn-outline" id="btn-working"
         style="border-color:${color};color:${accent}"
         onmouseenter="this.style.background='${bg}'" onmouseleave="this.style.background='white'"
-        onclick="revealWorking()">Review the method</button>
-      <button class="btn btn-gray" onclick="renderQuestion()">🔄 New Question</button>
+        onclick="revealWorking()" ${SNR_MODE==='exam'?'hidden':''}>Review the method</button>
+      <button class="btn btn-gray" onclick="renderQuestion()" ${SNR_MODE==='exam'?'disabled hidden':''}>🔄 New Question</button>
     </div>
 
     <!-- WORKING REVEAL -->
@@ -669,6 +641,7 @@ function renderQuestion(){
 //  CHECK ANSWER LOGIC
 // ═══════════════════════════════════════════════════════
 function doCheckAnswer(){
+  if(MARKED!==null)return;
   const typeInput = $('type-answer');
   const studentRaw = typeInput ? typeInput.value.trim() : '';
 
@@ -684,9 +657,10 @@ function doCheckAnswer(){
   }
 
   ATTEMPTS++;
-  const result = checkMultiPart(studentRaw, CUR_Q.a, CUR_Q.answerType);
+  const result = v4Check(studentRaw, CUR_Q.a, CUR_Q.q);
 
   if(result.correct){
+    const method=$('btn-working');if(method)method.hidden=false;
     MARKED='correct'; STREAK++; CORRECT++;
     // Flash the input green
     if(typeInput){typeInput.classList.add('input-correct');typeInput.disabled=true;}
@@ -724,6 +698,7 @@ function doCheckAnswer(){
 }
 
 function showCheckResult(result, studentRaw){
+  studentRaw=String(studentRaw).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
   const el=$('check-result');
   if(!el) return;
   el.style.display='block';
@@ -849,6 +824,7 @@ function showNextBtn(){
 //  WORKING REVEAL
 // ═══════════════════════════════════════════════════════
 function revealWorking(){
+  if(SNR_MODE==='exam' && MARKED===null)return;
   if(WORKING_SHOWN) return;
   WORKING_SHOWN=true; STEPS_SHOWN=0;
   const {color,accent,bg}=SEL_STRAND;
@@ -885,6 +861,7 @@ function revealStep(){
 }
 
 function nextQuestion(){
+  if(MARKED===null)return;
   if(Q_NUM>=TOTAL_Q){showSessionEnd();return;}
   Q_NUM++;renderQuestion();
 }
@@ -892,8 +869,7 @@ function nextQuestion(){
 function showSessionEnd(){
   const {color,accent,bg,emoji,label}=SEL_STRAND;
   const pct=Math.round((CORRECT/TOTAL_Q)*100);
-  const grade=pct>=90?'A+':pct>=80?'A':pct>=70?'B':pct>=60?'C':'Keep Practising!';
-  const msg=pct>=90?'Outstanding! You\'re absolutely smashing it! 🏆':pct>=80?'Excellent! Well on track for an A! ⭐':pct>=70?'Great effort! Keep pushing! 💪':'Good start! Review the step-by-step working and try again. You\'ve got this! 🌟';
+  const msg=pct>=90?'Outstanding! You\'re absolutely smashing it! 🏆':pct>=80?'Excellent! Strong practice result! ⭐':pct>=70?'Great effort! Keep pushing! 💪':'Good start! Review the step-by-step working and try again. You\'ve got this! 🌟';
   render(`
     <div class="end-card">
       <div style="font-size:68px;margin-bottom:14px">🎓</div>
@@ -901,7 +877,7 @@ function showSessionEnd(){
       <p style="font-size:16px;color:#888;margin-bottom:26px">${emoji} ${label}</p>
       <div style="background:white;border-radius:22px;padding:30px;box-shadow:0 8px 40px rgba(0,0,0,.08);max-width:400px;margin:0 auto 26px">
         <div style="font-size:58px;font-weight:900;color:${color};margin-bottom:4px">${CORRECT}/${TOTAL_Q}</div>
-        <div style="font-size:20px;font-weight:800;color:#1a1a2e;margin-bottom:8px">Grade: ${grade}</div>
+        <div style="font-size:20px;font-weight:800;color:#1a1a2e;margin-bottom:8px">Practice score: ${pct}%</div>
         <div style="background:#f0f0f0;border-radius:20px;height:12px;overflow:hidden;margin-bottom:14px">
           <div style="width:${pct}%;height:100%;background:linear-gradient(90deg,${color},${accent});border-radius:20px"></div>
         </div>
@@ -1014,21 +990,18 @@ function initWorkspace(){
   canvas.addEventListener('touchstart',e=>{e.preventDefault();startDraw(e.touches[0]);},{passive:false});
   canvas.addEventListener('touchmove',e=>{e.preventDefault();draw(e.touches[0]);},{passive:false});
   canvas.addEventListener('touchend',e=>{e.preventDefault();endDraw();},{passive:false});
-  const ro=new ResizeObserver(resizeCanvas);
-  ro.observe(canvas.parentElement);
+  if(typeof ResizeObserver==='function'){v4CanvasObserver=new ResizeObserver(resizeCanvas);v4CanvasObserver.observe(canvas.parentElement);}
 }
 
 function resizeCanvas(){
-  if(!canvas) return;
-  const wrap=$('canvas-wrap'); if(!wrap) return;
-  const w=wrap.clientWidth||window.innerWidth-32;
-  const old=canvas.toDataURL();
-  canvas.width=w;
-  canvas.height=Math.max(240,Math.round(w*0.42));
-  const img=new Image();
-  img.onload=()=>{if(ctx)ctx.drawImage(img,0,0);};
-  img.src=old;
-  if(ctx){ctx.lineCap='round';ctx.lineJoin='round';ctx.strokeStyle=drawColor;ctx.lineWidth=drawSize;}
+  if(!canvas)return;
+  const wrap=$('canvas-wrap');if(!wrap)return;
+  const w=Math.max(1,Math.round(wrap.clientWidth||window.innerWidth-32)),h=Math.max(240,Math.round(w*.42));
+  if(canvas.width===w&&canvas.height===h)return;
+  const copy=document.createElement('canvas');copy.width=canvas.width||1;copy.height=canvas.height||1;
+  if(canvas.width&&canvas.height)copy.getContext('2d').drawImage(canvas,0,0);
+  canvas.width=w;canvas.height=h;ctx=canvas.getContext('2d');
+  ctx.drawImage(copy,0,0,copy.width,copy.height,0,0,w,h);ctx.lineCap='round';ctx.lineJoin='round';ctx.strokeStyle=drawColor;ctx.lineWidth=drawSize;
 }
 
 function getPos(e){
@@ -2042,9 +2015,11 @@ if ('serviceWorker' in navigator) {
 
 // MATHS MASTER SNR V2 EXPERIENCE
 let SNR_MODE=localStorage.getItem('snrMode')||'study';
+function v4Coverage(){let total=0,done=0;const progress=v4Progress();for(const [sk,s] of Object.entries(ACTIVE_CURRICULUM)){for(const [ss,sub] of Object.entries(s.subStrands)){for(const tk of Object.keys(sub.topics)){if(tk.startsWith('exam')||tk==='core'||(ss==='practice'&&tk.startsWith('unit')))continue;total++;if(progress[v4ProgressKey(sk,ss,tk)]?.sessions)done++;}}}return {total,done};}
 function buildSeniorCommandBar(){
   const completed=parseInt(localStorage.getItem('snrCompleted')||'0');
   const best=parseInt(localStorage.getItem('snrBest')||'0');
+  const coverage=v4Coverage();
   return `<section class="command-centre">
     <div class="command-top"><div><div class="eyebrow">LEARNING MODE</div><h2>Set your session focus</h2></div>
     <div class="mode-switch" role="group" aria-label="Learning mode">
@@ -2057,7 +2032,7 @@ function buildSeniorCommandBar(){
       <div class="command-stat"><strong>${completed}</strong><small>Sessions completed</small></div>
       <div class="command-stat"><strong>${best}%</strong><small>Best result</small></div>
     </div>
-    <p class="mode-description">${SNR_MODE==='exam'?'Exam mode provides one attempt per question and keeps worked solutions hidden until the response is submitted.':'Study mode provides up to three attempts and step by step support.'}</p>
+    <div style="margin-top:12px;color:#cbd5e1">Curriculum topics practised: <strong>${coverage.done}/${coverage.total}</strong> (completed sessions, not mastery)</div><div style="margin-top:12px"><label for="v4-difficulty" style="color:#e7edf7;font-weight:700">Difficulty</label> <select id="v4-difficulty" onchange="setV4Difficulty(this.value)" style="max-width:100%;padding:10px;color:#e7edf7;background:#0b1424;border:1px solid #64748b;border-radius:8px;font:inherit"><option value="foundation" ${V4_DIFFICULTY==='foundation'?'selected':''}>Foundation</option><option value="intermediate" ${V4_DIFFICULTY==='intermediate'?'selected':''}>Intermediate</option><option value="advanced" ${V4_DIFFICULTY==='advanced'?'selected':''}>Advanced</option></select></div><p class="mode-description">${SNR_MODE==='exam'?'Exam mode provides one attempt per question and keeps worked solutions hidden until the response is submitted. Select an applied assessment topic for original multi-step practice; this is not a formal QCAA paper.':'Study mode provides up to three attempts and step by step support. Applied assessment practice includes original multi-step questions.'}</p>
   </section>`;
 }
 function setSnrMode(mode){SNR_MODE=mode;localStorage.setItem('snrMode',mode);MAX_ATTEMPTS=mode==='exam'?1:3;showDashboard();}
@@ -2068,8 +2043,11 @@ function showFormulaReference(){
  :['Compound interest: A = P(1 + r)ⁿ','Arithmetic sequence: tₙ = a + (n − 1)d','Binomial mean: E(X) = np','Differentiation: d/dx(xⁿ) = nxⁿ⁻¹','Trigonometry: sin²θ + cos²θ = 1'];
  const ov=document.createElement('div');ov.className='modal-overlay';ov.id='formula-modal';ov.innerHTML=`<div class="modal-card formula-card"><div class="eyebrow">REFERENCE</div><h2>Essential formulas</h2><p>${CURRENT_YEAR} quick reference</p><div class="formula-list">${content.map(x=>`<div>${x}</div>`).join('')}</div><button class="modal-btn modal-btn-primary" onclick="document.getElementById('formula-modal').remove()">Close reference</button></div>`;document.body.appendChild(ov);
 }
+function v4Progress(){try{const p=JSON.parse(localStorage.getItem('snrTopicProgressV4')||'{}');return p&&typeof p==='object'&&!Array.isArray(p)?p:{};}catch(e){return {};}}
+function v4ProgressKey(sk,ss,tk){return [CURRENT_YEAR,sk,ss,tk].join('|');}
+function v4ProgressLabel(sk,ss,tk){const p=v4Progress()[v4ProgressKey(sk,ss,tk)];return p?' · '+p.sessions+' completed · best '+p.best+'%':' · Not completed';}
 const _snrShowSessionEnd=showSessionEnd;
-showSessionEnd=function(){const result=Math.round((CORRECT/TOTAL_Q)*100);localStorage.setItem('snrCompleted',parseInt(localStorage.getItem('snrCompleted')||'0')+1);localStorage.setItem('snrBest',Math.max(result,parseInt(localStorage.getItem('snrBest')||'0')));_snrShowSessionEnd();};
+showSessionEnd=function(){if(SEL_TOPIC&&SEL_STRAND){try{const p=v4Progress(),key=v4ProgressKey(SEL_STRAND._key,SEL_TOPIC._ssKey,SEL_TOPIC._tKey),old=p[key]||{sessions:0,best:0};p[key]={sessions:old.sessions+1,best:Math.max(old.best,Math.round(CORRECT/TOTAL_Q*100))};localStorage.setItem('snrTopicProgressV4',JSON.stringify(p));}catch(e){}}const result=Math.round((CORRECT/TOTAL_Q)*100);localStorage.setItem('snrCompleted',parseInt(localStorage.getItem('snrCompleted')||'0')+1);localStorage.setItem('snrBest',Math.max(result,parseInt(localStorage.getItem('snrBest')||'0')));_snrShowSessionEnd();};
 
 // SECONDARY CURRICULUM MODULE - Queensland 2027
 function qObj(q,a,steps){return {q:q,a:String(a),steps:steps||['Apply the relevant rule or formula.','Substitute the known values.','Calculate and check the result.','✅ '+a]};}
@@ -2078,16 +2056,7 @@ function g7Number(){return pick([
 ()=>{let n=rnd(4,15);return qObj('Find the square of '+n+'.',n*n,['Square means multiply the number by itself.',n+' × '+n+' = '+n*n,'✅ '+n*n]);},
 ()=>{let p=[2,3,5,7][rnd(0,3)],q=[2,3,5][rnd(0,2)],n=p*p*q;return qObj('Write '+n+' as a product of prime factors using exponent notation.',p===q?p+'³':p+'² × '+q,['Divide by prime numbers.',n+' = '+p+' × '+p+' × '+q,'✅ '+(p===q?p+'³':p+'² × '+q)]);},
 ()=>{let a=rnd(-20,10),b=rnd(-15,15);return qObj('Calculate: '+a+' + ('+b+')',a+b,['Use the integer number line.','Start at '+a+' and move '+Math.abs(b)+' '+(b>=0?'right':'left')+'.','✅ '+(a+b)]);},
-()=>{
-  const x=rnd(2,12), r=rnd(2,8);
-  const left=x*r, right=r*r, factor=gcd(left,right);
-  const answer=(left/factor)+':'+(right/factor);
-  return {...qObj('Simplify the ratio '+left+':'+right+'.',answer,[
-    'Find the highest common factor of '+left+' and '+right+': '+factor+'.',
-    'Divide both terms by '+factor+': '+left+' ÷ '+factor+' = '+(left/factor)+', and '+right+' ÷ '+factor+' = '+(right/factor)+'.',
-    '✅ '+answer
-  ]),answerType:'simplified-ratio'};
-}]);}
+()=>{let x=rnd(2,12),r=rnd(2,8),a=x*r,b=r*r,g=gcd(a,b);return qObj('Simplify the ratio '+a+':'+b+'.',(a/g)+':'+(b/g),['Find the highest common factor: '+g+'.','Divide both terms by '+g+'.','✅ '+(a/g)+':'+(b/g)]);}]);}
 function g7Algebra(){return pick([
 ()=>{let x=rnd(2,12),a=rnd(2,8),b=rnd(1,12);return qObj('Solve: '+a+'x + '+b+' = '+(a*x+b),x,['Subtract '+b+' from both sides.','Divide both sides by '+a+'.','✅ x = '+x]);},
 ()=>{let x=rnd(2,9),a=rnd(2,7),b=rnd(1,9);return qObj('Evaluate '+a+'x + '+b+' when x = '+x+'.',a*x+b,['Substitute x = '+x+'.',a+' × '+x+' + '+b+' = '+(a*x+b),'✅ '+(a*x+b)]);},
@@ -2132,22 +2101,374 @@ function gProb(y){return pick([
 ()=>{let p=rnd(1,8)/10;return qObj('If P(A) = '+p.toFixed(1)+', find P(not A).',(1-p).toFixed(1),['Complementary probabilities sum to 1.','✅ '+(1-p).toFixed(1)]);}]);}
 function strand(label,emoji,color,accent,bg,topics){return {label,emoji,color,accent,bg,subStrands:{practice:{label:label+' topics',emoji,topics}}};}
 function topic(label,code,gen){return {label,acCode:code,gen};}
-function lowerYear(y){let ys=String(y);let na=y===7?g7Number:y===8?g8Number:y===9?g9Algebra:g10Algebra;let alg=y===7?g7Algebra:y===8?g8Algebra:y===9?g9Algebra:g10Algebra;let mea=y===7?g7Measure:y===8?g8Measure:y===9?g9Measure:g10Measure;return {
- number:strand('Number','🔢','#FF6B6B','#CC2200','#FFF4F4',{core:topic(y===7?'Rational numbers, integers, ratios and indices':y===8?'Real numbers, exponents and rational operations':'Real numbers and numerical reasoning','AC9M'+ys+'N',na)}),
- algebra:strand('Algebra','🔡','#4ECDC4','#1A8A82','#F0FFFD',{core:topic(y===7?'Variables, formulas and linear equations':y===8?'Linear expressions, equations and graphs':y===9?'Quadratics and coordinate geometry':'Equations, inequalities and exponential relations','AC9M'+ys+'A',alg)}),
- measurement:strand('Measurement','📏','#45B7D1','#1A7A9A','#F0F8FF',{core:topic(y===7?'Area, volume and angle relationships':y===8?'Circles, time, rates and Pythagoras':y===9?'Prisms, cylinders, scientific notation and trigonometry':'Surface area, volume, error and trigonometry','AC9M'+ys+'M',mea)}),
- space:strand('Space','📐','#A29BFE','#5A4FCF','#F5F3FF',{core:topic('Spatial reasoning and transformations','AC9M'+ys+'SP',mea)}),
- statistics:strand('Statistics','📊','#FD79A8','#C0145A','#FFF0F6',{core:topic('Data, sampling and statistical investigations','AC9M'+ys+'ST',()=>gStats(y))}),
- probability:strand('Probability','🎲','#FDCB6E','#B8860B','#FFFBF0',{core:topic('Chance, compound events and probability','AC9M'+ys+'P',()=>gProb(y))})};}
-function seniorGen(kind){return pick([
-()=>{let p=rnd(1000,9000),r=rnd(2,8)/100,t=rnd(2,6);return qObj('Compound interest: P = $'+p+', r = '+(r*100)+'% p.a., n = '+t+' years. Find A to the nearest cent.',(p*Math.pow(1+r,t)).toFixed(2),['Use A = P(1 + r)ⁿ.','Substitute the values.','✅ $'+(p*Math.pow(1+r,t)).toFixed(2)]);},
-()=>{let m=rnd(2,7),c=rnd(-8,8),x=rnd(2,10);return qObj('For f(x) = '+m+'x '+(c>=0?'+ ':'− ')+Math.abs(c)+', find f('+x+').',m*x+c,['Substitute x = '+x+'.','✅ '+(m*x+c)]);},
-()=>{let n=rnd(5,10),p=rnd(1,8)/10;return qObj('For X ~ Bin('+n+', '+p.toFixed(1)+'), find the expected value E(X).',(n*p).toFixed(1),['For a binomial variable, E(X) = np.','✅ '+(n*p).toFixed(1)]);},
-()=>{let a=rnd(1,5),x=rnd(1,6);return qObj('Differentiate f(x) = '+a+'x² + '+rnd(1,8)+'x. Find f\'(x).',(2*a)+'x + constant coefficient',['Use the power rule.','The derivative of '+a+'x² is '+(2*a)+'x.','Differentiate the linear term as its coefficient.']);}]);}
-function seniorYear(y){let subjects=['Essential Mathematics','General Mathematics','Mathematical Methods','Specialist Mathematics'];let out={};subjects.forEach((s,i)=>{let key=['essential','general','methods','specialist'][i];let colors=['#FF9F43','#45B7D1','#6C5CE7','#00B894'];out[key]=strand(s,['🧮','📊','∫','Σ'][i],colors[i],colors[i],'#F7F7FF',{unit1:topic('Units 1–2 practice','QCAA 2025 syllabus',()=>seniorGen(key)),unit2:topic('Units 3–4 practice','QCAA 2025 syllabus',()=>seniorGen(key))});});return out;}
+function g9Number(){return pick([
+()=>{let n=rnd(2,15);return qObj('Calculate √'+(n*n)+' as a real number.',n,['The principal square root is non-negative.',n+' × '+n+' = '+(n*n),'Answer: '+n]);},
+()=>{let n=[2,3,5,7,11][rnd(0,4)];return qObj('Is √'+n+' rational or irrational?','irrational',[''+n+' is not a perfect square.','Its square root cannot be expressed as a ratio of integers.']);}
+]);}
+function g10Number(){return pick([
+()=>{let n=rnd(3,12),exact=n*100,approx=n*99;return qObj('A length of 100 cm is approximated as 99 cm. If '+n+' lengths are added, what is the absolute error in cm?',exact-approx,['Exact total = '+exact+' cm.','Approximate total = '+approx+' cm.','Difference = '+(exact-approx)+' cm.']);},
+()=>{let n=rnd(2,9),exact=125*n,approx=130*n;return qObj('Each of '+n+' items costs $1.25. Estimating each as $1.30, by how many cents does the estimated total exceed the exact total?',approx-exact,['Exact total = '+exact+' cents.','Estimated total = '+approx+' cents.','Difference = '+(approx-exact)+' cents.']);}
+]);}
+
+// V4 selected AC v9 practice; coverage is not exhaustive.
+function v4LowerBank(y,kind,level="intermediate"){
+ const k=level==="foundation"?1:level==="advanced"?3:2;
+ const n=(a,b)=>Math.floor(Math.random()*(b-a+1))+a;
+ const q=(q,a,...steps)=>({q,a:String(a),steps:[...steps,"Answer: "+a]});
+ const frac=(a,b)=>{let x=a,z=b;while(z){let t=x%z;x=z;z=t;}return (a/x)+"/"+(b/x);};
+ const a=n(2,4*k+2),b=n(2,3*k+2),c=n(2,3*k+3);
+ const banks={
+  "7":{
+   space:[()=>q(`Reflect (${a}, ${-b}) in the y-axis. Enter x, y.`,`${-a}, ${-b}`,"Reflection in the y-axis reverses x and preserves y."),()=>q(`A point (${a}, ${b}) moves ${c} units left and ${k} units up. Enter its new x, y.`,`${a-c}, ${b+k}`,`x = ${a} − ${c}; y = ${b} + ${k}.`),()=>q(`A triangle has side lengths ${a}, ${a}, ${a}. Classify by sides.`,"equilateral","All three sides are equal.")],
+   statistics:[()=>q(`Find the median of ${a}, ${a+b}, ${a+2*b}, ${a+3*b}, ${a+4*b}.`,a+2*b,"The five values are already ordered. Select the third."),()=>q(`Find the range of ${a}, ${a+b}, ${a+b+c}.`,b+c,`Subtract minimum ${a} from maximum ${a+b+c}.`),()=>q(`A survey records ${a}, ${a}, ${a+b}, ${a+b+c}. Find the mode.`,a,"The mode is the most frequent value.")],
+   probability:[()=>q(`A bag has ${a} red and ${b} blue counters. One is chosen uniformly. Find P(red) as a fraction.`,frac(a,a+b),`There are ${a+b} counters and ${a} favourable outcomes.`),()=>q(`A fair ${2*k+4}-sided spinner has one winning sector. Predict wins in ${(2*k+4)*a} spins.`,a,`Multiply the number of spins by 1/${2*k+4}.`)]},
+  "8":{
+   space:[()=>q(`Two similar triangles have corresponding sides ${a} and ${a*b}. Find the enlargement scale factor.`,b,`Scale factor = ${a*b} ÷ ${a}.`),()=>q(`A parallelogram has one angle ${20+5*a}°. Find the adjacent angle.`,160-5*a,"Adjacent angles in a parallelogram sum to 180°."),()=>q(`A point (${a}, ${b}, ${c}) moves ${k} units in the positive z direction. Enter x, y, z.`,`${a}, ${b}, ${c+k}`,"Only the z-coordinate changes.")],
+   statistics:[()=>q(`A random sample of ${10*(a+b)} students includes ${10*a} bus users. Find the sample proportion as a fraction.`,frac(a,a+b),"Divide the number of bus users by the sample size."),()=>q(`A school asks every enrolled student the same question. Is this a census or sample?`,"census","Every member of the target population is included."),()=>q(`Sample A has ${a*10} people and sample B has ${a*100} people, both randomly selected from the same population. Which generally has less sampling variation? Enter A or B.`,"B","Larger random samples generally have less sampling variation.")],
+   probability:[()=>q(`The probability of rain is ${a}/20. Find P(no rain) as a fraction.`,frac(20-a,20),"Complementary probabilities sum to one."),()=>q(`A café offers ${a} drinks and ${b} snacks. How many drink-and-snack combinations are possible?`,a*b,"Multiply the number of independent choices."),()=>q(`Of ${a+b+c} people, ${a} choose only tea, ${b} only coffee and ${c} both. How many choose tea?`,a+c,"Add the tea-only and both groups.")]},
+  "9":{
+   space:[()=>q(`A shape is enlarged by factor ${b}. A side was ${a} cm. Find its new length in cm.`,a*b,"Multiply every length by the scale factor."),()=>q(`A triangle of area ${a} cm² is enlarged by factor ${b}. Find its new area in cm².`,a*b*b,"Area changes by the square of the linear scale factor."),()=>q(`Two similar right triangles have opposite/adjacent lengths ${a}/${b} and ${a*c}/${b*c}. Enter their common tangent ratio as a fraction.`,frac(a,b),"The common scale cancels in the ratio.")],
+   statistics:[()=>q(`Five values are ${a}, ${a}, ${a}, ${a}, ${a+5*b}. Find the mean.`,a+b,`Total = ${5*a+5*b}; divide by 5.`),()=>q(`Group A has range ${a}, group B has range ${a+b}. Which group has greater spread by range? Enter A or B.`,"B","The larger range indicates greater spread by this measure."),()=>q(`A survey of school transport is conducted only among cyclists. Is the sample likely biased for estimating cycling across the school? Enter yes or no.`,"yes","Cyclists are overrepresented; other transport users are excluded.")],
+   probability:[()=>q(`A bag has ${a} red and ${b} blue balls. Two are drawn without replacement. Find P(both red) as a fraction.`,frac(a*(a-1),(a+b)*(a+b-1)),`P(first red) = ${a}/${a+b}; P(second red given first red) = ${a-1}/${a+b-1}.`,"Multiply the conditional probabilities."),()=>q(`A bag has ${a} red and ${b} blue balls. Two are drawn with replacement. Find P(both blue) as a fraction.`,frac(b*b,(a+b)**2),`Each draw has probability ${b}/${a+b}.`,"Multiply independent probabilities.")]},
+  "10":{
+   space:[()=>q(`A network has edges A–B, B–C and C–D. How many edges must be traversed on the shortest path from A to D?`,3,"The only path is A–B–C–D."),()=>q(`A circle has an inscribed angle of ${a*5}° subtending a chord. Find the central angle subtending the same minor arc.`,a*10,"The angle at the centre is twice the angle at the circumference on the same arc."),()=>q(`A connected tree network has ${a+b} vertices. How many edges does it have?`,a+b-1,"A tree with n vertices has n − 1 edges.")],
+   statistics:[()=>q(`A boxplot has Q1 = ${a}, median = ${a+b}, Q3 = ${a+b+c}. Find the interquartile range.`,b+c,"IQR = Q3 − Q1."),()=>q(`The points (1, ${a}), (2, ${a+b}), (3, ${a+2*b}), (4, ${a+3*b}) form a scatterplot. Is the association positive, negative or zero?`,"positive","As x increases, y increases."),()=>q(`In a two-way table, ${a} girls and ${b} boys choose art; ${c} girls choose music. How many girls are represented?`,a+c,"Sum the girls' counts across the two categories.")],
+   probability:[()=>q(`Of ${a+b+c} students, ${a+b} play sport and ${a} of those play tennis. Given a student plays sport, find P(tennis) as a fraction.`,frac(a,a+b),"Restrict the denominator to students who play sport."),()=>q(`In ${10*(a+b)} trials where A occurred, B occurred ${10*a} times. Estimate P(B given A) as a fraction.`,frac(a,a+b),"Conditional relative frequency = trials with both ÷ trials with A.")]}
+ };
+ const pool=banks[y][kind];return pool[n(0,pool.length-1)]();
+}
+const V4_LOWER_CODES={"7":{"space":"AC9M7SP02–03","statistics":"AC9M7ST01","probability":"AC9M7P01"},"8":{"space":"AC9M8SP01–03","statistics":"AC9M8ST01–03","probability":"AC9M8P01–02"},"9":{"space":"AC9M9SP01–02","statistics":"AC9M9ST02–03","probability":"AC9M9P01"},"10":{"space":"AC9M10SP01–02","statistics":"AC9M10ST02–04","probability":"AC9M10P01–02"}};
+const V4_LOWER_LABELS={"7":["Shape properties and transformations","Centre and spread","Single-stage chance"],"8":["Similarity, quadrilaterals and coordinates","Sampling and census","Complements and combinations"],"9":["Enlargements and similar triangles","Sampling bias and comparing data","Compound events"],"10":["Networks and geometric theorems","Boxplots, association and tables","Conditional probability"]};
+let V4_DIFFICULTY='intermediate';
+try {const d=localStorage.getItem('snrDifficulty');if(['foundation','intermediate','advanced'].includes(d))V4_DIFFICULTY=d;}catch(e){}
+function setV4Difficulty(d){if(!['foundation','intermediate','advanced'].includes(d))return;V4_DIFFICULTY=d;try{localStorage.setItem('snrDifficulty',d);}catch(e){}showDashboard();}
+
+function v4CoreBank(y,kind,level){
+ const k=level==="foundation"?1:level==="advanced"?3:2;
+ const rnd=(a,b)=>Math.floor(Math.random()*(b-a+1))+a;
+ const a=rnd(2,4*k+2),b=rnd(2,3*k+3),c=rnd(2,3*k+2);
+ const q=(q,a,...steps)=>({q,a:String(a),steps:[...steps,"Answer: "+a]});
+ const gcd=(a,b)=>b?gcd(b,a%b):a;
+ const frac=(a,b)=>{let g=gcd(a,b);return a/g+"/"+b/g;};
+ const dp=(x,n=2)=>(Math.round((x+Number.EPSILON*Math.max(1,Math.abs(x)))*10**n)/10**n).toFixed(n);
+ const banks={
+ 7:{
+ number:[()=>q(`Find the square root of ${a*a}.`,a,`The principal square root is positive; ${a} × ${a} = ${a*a}.`),()=>q(`Simplify the ratio ${a*c}:${b*c}.`,`${a/gcd(a,b)}:${b/gcd(a,b)}`,`Divide both terms by HCF ${c*gcd(a,b)}.`),()=>q(`Calculate ${-a} + ${b} − ${c}.`,-a+b-c,"Add b, then subtract c."),()=>q(`A $${a*10} item is discounted by ${5*b}%. Find its sale price in dollars.`,dp(a*10*(1-5*b/100)),"Find the remaining percentage and multiply by the original price."),()=>q(`Calculate ${a}/${c} + ${b}/${c}. Give the result as a fraction.`,frac(a+b,c),"Add the numerators; keep the denominator, then simplify."),()=>q(`Write ${2**a} as a power of 2. Enter the exponent.`,a,"Repeatedly divide by 2 until reaching 1; count the divisions.")],
+ algebra:[()=>q(`Solve ${a}x + ${b} = ${a*c+b}.`,c,`Subtract ${b}; divide by ${a}.`),()=>q(`Evaluate ${a}x + ${b} at x = ${c}.`,a*c+b,"Substitute and calculate."),()=>q(`A growing pattern has ${a}n + ${b} tiles at stage n. How many tiles at stage ${c}?`,a*c+b,"Substitute the stage number for n."),()=>q(`Write an expression for ${b} more than ${a} times x.`,`${a}x + ${b}`,"Multiply x by the coefficient, then add the constant.")],
+ measurement:[()=>q(`Find the area in square centimetres of a triangle with base ${a} cm and height ${b} cm.`,a*b/2,"Area = base × perpendicular height ÷ 2."),()=>q(`Find the volume in cubic centimetres of a triangular prism with triangular base ${a} cm, height ${b} cm and length ${c} cm.`,a*b*c/2,"Calculate triangular area, then multiply by prism length."),()=>q(`Parallel lines form co-interior angles. One is ${30+5*a}°. Find the other in degrees.`,150-5*a,"Co-interior angles sum to 180°."),()=>q(`Find the interior angle sum of a ${a+3}-sided polygon, in degrees.`,(a+1)*180,"Use (n − 2) × 180°."),()=>q(`A circle has radius ${a} cm. Find circumference in cm using π = 3.14, to 2 decimal places.`,dp(6.28*a),"C = 2πr.")]
+ },
+ 8:{
+ number:[()=>q(`Calculate (${a})^0.`,1,"Every nonzero base to power zero is 1."),()=>q(`Simplify ${a}^${b} × ${a}^${c}. Enter the exponent.`,b+c,"Add exponents when multiplying powers of the same base."),()=>q(`Is √${[2,3,5,7,11,13][a%6]} rational or irrational?`,"irrational","The square root of a positive nonsquare integer is irrational."),()=>q(`Calculate ${-a} × ${b} + ${c}.`,-a*b+c,"Multiply first, then add."),()=>q(`A price of $${a*100} increases by ${b}% and then decreases by ${c}%. Find the final price in dollars to cents.`,dp(a*100*(1+b/100)*(1-c/100)),"Apply the increase multiplier.","Apply the decrease multiplier to the new price.")],
+ algebra:[()=>q(`Expand ${a}(x + ${b}).`,`${a}x + ${a*b}`,"Distribute the multiplier to both terms."),()=>q(`Solve ${a}x − ${b} = ${a*c-b}.`,c,`Add ${b}, then divide by ${a}.`),()=>q(`For y = ${a}x + ${b}, find y at x = ${c}.`,a*c+b,"Substitute x and calculate."),()=>q(`A phone plan costs $${a} plus $${b} per GB. Find the maximum whole GB affordable with $${a+b*c+1}.`,Math.floor((b*c+1)/b),"Subtract the fixed cost, divide by the per-GB cost and round down.")],
+ measurement:[()=>q(`A circle has radius ${a} cm. Find area in cm² using π = 3.14, to 2 decimal places.`,dp(3.14*a*a),"Use A = πr²."),()=>q(`A right triangle has legs ${3*a} cm and ${4*a} cm. Find the hypotenuse in cm.`,5*a,"Use c² = a² + b² and take the positive square root."),()=>q(`A trip covers ${a*b*10} km in ${b} hours. Find its average speed in km/h.`,a*10,"Speed = distance ÷ time."),()=>q(`A tank measures ${a} cm × ${b} cm × ${c*10} cm. Find its capacity in mL.`,a*b*c*10,"Calculate volume in cm³. One cm³ equals one mL."),()=>q(`A journey lasts ${a} hours and ${b*3} minutes. Find total minutes.`,a*60+b*3,"Multiply hours by 60, then add minutes."),()=>q(`An L-shaped floor is a ${a+b} m by ${b+c} m rectangle with an ${a} m by ${c} m rectangle removed. Find remaining area in m².`,(a+b)*(b+c)-a*c,"Subtract the removed rectangle's area from the full rectangle.")]
+ },
+ 9:{
+ number:[()=>q(`Is √${[2,3,5,7,11,13][a%6]} rational or irrational?`,"irrational","A nonsquare positive integer has an irrational square root."),()=>q(`Evaluate √${a*a} + ${b}/${c} to 2 decimal places.`,dp(a+b/c),"Calculate the exact square root, add the fraction and round only at the end."),()=>q(`Round √${a*a+1} to 3 decimal places.`,dp(Math.sqrt(a*a+1),3),"Use a calculator, keeping precision until the final rounding.")],
+ algebra:[()=>q(`Expand (x + ${a})(x + ${b}).`,`x² + ${a+b}x + ${a*b}`,"Multiply each term in the first bracket by each in the second.","Combine like terms."),()=>q(`Solve x² − ${2*a+b}x + ${a*(a+b)} = 0. Enter both solutions, separated by a comma.`,`${a}, ${a+b}`,`Factorise as (x − ${a})(x − ${a+b}).`,"Set each factor equal to zero."),()=>q(`Find the gradient between (0, ${a}) and (${b}, ${a+b*c}).`,c,"Gradient = change in y ÷ change in x."),()=>q(`Simplify x^${a} × x^${b}. Enter the exponent.`,a+b,"Add exponents.")],
+ measurement:[()=>q(`A cylinder has radius ${a} cm and height ${b} cm. Using π = 3.14, find volume in cm³ to 2 decimal places.`,dp(3.14*a*a*b),"V = πr²h."),()=>q(`A measured length is ${a*100} cm; its absolute error is ${b} cm. Find percentage error relative to the measured length, to 2 decimal places.`,dp(b/a),"Percentage error = absolute error ÷ measured length × 100."),()=>q(`A right triangle has opposite side ${a} cm and adjacent side ${b} cm. Find tan θ to 3 decimal places.`,dp(a/b,3),"tan θ = opposite ÷ adjacent."),()=>q(`A scale drawing uses 1:${a*100}. A line is ${b} cm long on the drawing. Find actual length in metres.`,a*b,"Multiply by scale, then convert cm to m."),()=>q(`Express ${a} × 10^${b} metres as an ordinary number.`,a*10**b,"Multiply by the indicated power of ten.")]
+ },
+ 10:{
+ number:[()=>q(`A length of ${a*100} cm is rounded down by ${b} cm. Find accumulated absolute error after adding ${c} such rounded lengths.`,b*c,"Each rounded length is short by the same amount.","Multiply the error by the number of lengths."),()=>q(`Use exact π ≈ ${Math.PI.toFixed(10)} and the approximation 3.14 to estimate a circle with radius ${a} cm. Find the absolute circumference difference in cm, to 3 decimal places.`,dp(2*a*(Math.PI-3.14),3),"Calculate both circumferences with C = 2πr, then subtract.")],
+ algebra:[()=>q(`Solve simultaneously: x + y = ${a+b}, x − y = ${a-b}. Enter x, y.`,`${a}, ${b}`,"Add the equations to eliminate y.","Divide by 2, then substitute to obtain y."),()=>q(`Solve ${a}^x = ${a**c}.`,c,"Equate exponents for the same base."),()=>q(`A population of ${a*100} grows by ${b}% per year for ${c} years. Find its final population to the nearest whole number.`,Math.round(a*100*(1+b/100)**c),"Apply exponential growth using P(1 + r)^t.","Round only the final result."),()=>q(`Solve ${a}x + ${b} < ${a*c+b}. Enter the upper boundary value for x.`,c,`Subtract ${b}, then divide by positive ${a}; the inequality direction is unchanged.`)],
+ measurement:[()=>q(`A person stands ${a*2} m from a tower. The angle of elevation to its top is 45°. Ignoring eye height, find the tower height in metres.`,a*2,"tan 45° = 1, so opposite equals adjacent."),()=>q(`A solid cube of side ${a} cm is enlarged by factor ${b}. Find the new volume in cm³.`,(a*b)**3,"Scale the side length, then cube it."),()=>q(`Two separate rectangular blocks with dimensions ${a} × ${b} × ${c} cm and ${a} × ${b} × ${c+1} cm are joined without overlap. Find total volume in cm³.`,a*b*(2*c+1),"Find each volume and add."),()=>q(`On a base-10 logarithmic scale, a quantity increases from 10^${a} to 10^${a+b}. By what multiplicative factor does it increase?`,10**b,"Divide the powers; subtract exponents.")]
+ }
+ };
+ const pool=banks[y][kind];return pool[rnd(0,pool.length-1)]();
+}
+const V4_CORE_LABELS={"7":["Squares, integers, rational numbers and ratios","Expressions, equations and patterns","Areas, prisms, circles and angles"],"8":["Indices, irrational numbers and percentages","Linear expressions and relations","Composite areas, circles, rates and Pythagoras"],"9":["Real numbers and approximations","Quadratics, indices and gradient","Cylinders, scale, trigonometry and error"],"10":["Accumulated numerical approximation","Simultaneous equations and growth models","Composite volume, scale, trigonometry and logarithms"]};
+function lowerYear(y){let ys=String(y);let na=y===7?g7Number:y===8?g8Number:y===9?g9Number:g10Number;let alg=y===7?g7Algebra:y===8?g8Algebra:y===9?g9Algebra:g10Algebra;let mea=y===7?g7Measure:y===8?g8Measure:y===9?g9Measure:g10Measure;return {
+ number:strand('Number','🔢','#FF6B6B','#CC2200','#FFF4F4',{core:topic(V4_CORE_LABELS[y][0],'AC9M'+ys+'N · selected content',()=>v4CoreBank(y,'number',V4_DIFFICULTY))}),
+ algebra:strand('Algebra','🔡','#4ECDC4','#1A8A82','#F0FFFD',{core:topic(V4_CORE_LABELS[y][1],'AC9M'+ys+'A · selected content',()=>v4CoreBank(y,'algebra',V4_DIFFICULTY))}),
+ measurement:strand('Measurement','📏','#45B7D1','#1A7A9A','#F0F8FF',{core:topic(V4_CORE_LABELS[y][2],'AC9M'+ys+'M · selected content',()=>v4CoreBank(y,'measurement',V4_DIFFICULTY))}),
+ space:strand('Space','📐','#A29BFE','#5A4FCF','#F5F3FF',{core:topic(V4_LOWER_LABELS[y][0],V4_LOWER_CODES[y].space,()=>v4LowerBank(y,'space',V4_DIFFICULTY))}),
+ statistics:strand('Statistics','📊','#FD79A8','#C0145A','#FFF0F6',{core:topic(V4_LOWER_LABELS[y][1],V4_LOWER_CODES[y].statistics,()=>v4LowerBank(y,'statistics',V4_DIFFICULTY))}),
+ probability:strand('Probability','🎲','#FDCB6E','#B8860B','#FFFBF0',{core:topic(V4_LOWER_LABELS[y][2],V4_LOWER_CODES[y].probability,()=>v4LowerBank(y,'probability',V4_DIFFICULTY))})};}
+// V4 starter banks: selected unit skills, not exhaustive syllabus coverage.
+function v4SeniorBank(key,u,level){
+ const k=level==="foundation"?1:level==="advanced"?3:2;
+ const rnd=(a,b)=>Math.floor(Math.random()*(b-a+1))+a;
+ const a=rnd(2,5*k),b=rnd(2,4*k),c=rnd(2,3*k+1),p=100*a, rate=b, t=k+1;
+ const q=(q,a,...steps)=>({q,a:String(a),steps:[...steps,"Answer: "+a]});
+ const money=x=>(Math.round((x+Number.EPSILON*Math.max(1,Math.abs(x)))*100)/100).toFixed(2);
+ const banks={
+ essential:[
+ [()=>q(`A worker earns $${20+a} per hour for ${b} hours. What is gross pay in dollars?`,(20+a)*b,`Multiply hourly pay by hours: ${20+a} × ${b}.`),()=>q(`A weekly budget is $${p}. Rent is $${40*a} and food is $${20*a}. How much remains in dollars?`,40*a,"Subtract both expenses from income."),()=>q(`Daily travel times are ${a}, ${a+b}, ${a+2*b} minutes. Find the mean.`,a+b,"Sum the three values and divide by 3.")],
+ [()=>q(`A journey of ${a*b*10} km takes ${b} hours. Find average speed in km/h.`,a*10,"Divide distance by time."),()=>q(`A car uses ${a} L per 100 km. Find litres required for ${b*100} km.`,a*b,"Multiply consumption per 100 km by the number of 100 km sections."),()=>q(`Travel times are ${a}, ${a+b}, ${a+2*b}, ${a+3*b} minutes. Find the range.`,3*b,"Subtract the smallest time from the largest.")],
+ [()=>q(`A map scale is 1:${b*100}. A path measures ${a} cm on the map. Find actual length in metres.`,a*b,"Multiply centimetres by scale, then divide by 100."),()=>q(`A room is ${a} m by ${b} m. Find floor area in square metres.`,a*b,"Area = length × width."),()=>q(`A box holds ${a} winning and ${b} losing tickets. Find the probability of a winning ticket to 3 decimal places.`,(a/(a+b)).toFixed(3),"Divide winning tickets by total tickets.")],
+ [()=>q(`A loan of $${p} charges ${rate}% simple interest each year. Find total repayment in dollars after ${t} years.`,money(p*(1+rate*t/100)),"Interest = principal × annual rate × years.","Add interest to principal."),()=>q(`A loan balance is $${p}. After paying $${a*10} each month for ${t} months with no further interest, find the balance in dollars.`,p-a*10*t,"Subtract total repayments from initial balance."),()=>q(`A repayment graph follows B = ${p} − ${10*a}m. Find the balance when m = ${t}.`,p-10*a*t,"Substitute months into the linear rule.")]
+ ],
+ general:[
+ [()=>q(`Find simple interest on $${p} at ${rate}% per annum for ${t} years, in dollars.`,money(p*rate*t/100),"I = Prt."),()=>q(`A tank is ${a} m long, ${b} m wide and ${c} m high. Find volume in cubic metres.`,a*b*c,"Multiply the three dimensions."),()=>q(`A taxi costs $${a} plus $${b} per kilometre. Find the distance in km when the fare is $${a+b*c}.`,c,"Subtract the fixed charge and divide by the per-kilometre charge.")],
+ [()=>q(`A ladder reaches ${3*a} m up a wall and its foot is ${4*a} m away. Find ladder length in metres.`,5*a,"Use Pythagoras: square both legs, add and take the square root."),()=>q(`A matrix has first row [${a}, ${b}] and second row [${c}, ${a+b}]. Multiply the matrix by 2. Find its new entry in row 2, column 1.`,2*c,"Scalar multiplication multiplies every matrix entry by 2."),()=>q(`Find the median of ${a}, ${a+b}, ${a+2*b}, ${a+3*b}, ${a+4*b}.`,a+2*b,"The median is the middle ordered observation.")],
+ [()=>q(`An arithmetic sequence starts at ${a} and increases by ${b}. Find term ${c+2}.`,a+(c+1)*b,"Use Tₙ = a + (n − 1)d."),()=>q(`A regression model predicts y = ${a} + ${b}x. Find the predicted y when x = ${c}.`,a+b*c,"Substitute x into the regression equation."),()=>q(`Quarterly sales were ${a*10}, ${b*10} and ${c*10}. Find the 3-point moving average to 2 decimal places.`,((a+b+c)*10/3).toFixed(2),"Sum the three observations and divide by 3.")],
+ [()=>q(`Invest $${p} at ${rate}% p.a., compounded annually for ${t} years. Find final value in dollars, to cents.`,money(p*(1+rate/100)**t),"Use A = P(1 + r)ⁿ."),()=>q(`A connected tree network has ${a+b} vertices. Find its number of edges.`,a+b-1,"A tree with n vertices has n − 1 edges."),()=>q(`Routes A–B and B–C cost ${a} and ${b}. Direct A–C costs ${a+b+c}. Find cheapest cost from A to C.`,a+b,"Compare direct cost with the sum of costs through B.")]
+ ],
+ methods:[
+ [()=>q(`Find the sum of roots of x² − ${a+b}x + ${a*b} = 0.`,a+b,`Factorise as (x − ${a})(x − ${b}).`,"Add the roots."),()=>q(`Evaluate f(${c}) for f(x) = ${a}x² + ${b}.`,a*c*c+b,"Substitute x and square before multiplying."),()=>q(`A fair die is rolled twice. Find the probability of two sixes as a fraction.`,"1/36","Multiply 1/6 by 1/6.")],
+ [()=>q(`Find f′(${c}) for f(x) = ${a}x² + ${b}x.`,2*a*c+b,`Power rule: f′(x) = ${2*a}x + ${b}.`,"Substitute x."),()=>q(`Solve ${a}^x = ${a**t}.`,t,"Express both sides using the same base."),()=>q(`Find the derivative of f(x) = ${a}x² + ${b}x.`,`${2*a}x + ${b}`,"Apply the power rule to both terms.")],
+ [()=>q(`Evaluate the definite integral of ${a}x from 0 to ${c}.`,a*c*c/2,`An antiderivative is ${a}/2 × x².`,"Evaluate at the upper limit and subtract the value at zero."),()=>q(`X is binomial with n = ${a*10}, p = 0.${b%8+1}. Find E(X).`,a*(b%8+1),"E(X) = np."),()=>q(`Find the stationary x-coordinate of f(x) = x² − ${2*a}x + ${b}.`,a,"Set f′(x) = 2x − "+2*a+" equal to zero.")],
+ [()=>q(`Evaluate the definite integral of ${a}x² from 0 to ${3*c}.`,a*(3*c)**3/3,"Integrate using the power rule, then substitute the limits."),()=>q(`A normal random variable has mean ${a*10} and standard deviation ${b}. Find the z-score of ${a*10+b*c}.`,c,"z = (x − μ)/σ."),()=>q(`A sample proportion is ${a/(a+b)}. Express the corresponding percentage to 2 decimal places.`,(100*a/(a+b)).toFixed(2),"Multiply the proportion by 100.")]
+ ],
+ specialist:[
+ [()=>q(`How many unordered pairs can be selected from ${a+b} distinct objects?`,(a+b)*(a+b-1)/2,"Use nC2 = n(n − 1)/2."),()=>q(`Find the dot product of (${a}, ${b}) and (${c}, ${a}).`,a*c+b*a,"Multiply matching components and add."),()=>q(`Find the determinant of the matrix with rows [${a}, ${b}] and [${c}, ${a}].`,a*a-b*c,"Multiply diagonal entries and subtract the other diagonal product.")],
+ [()=>q(`For z = ${a} + ${b}i, find |z|².`,a*a+b*b,"Squared modulus = real part squared plus imaginary part squared."),()=>q(`Find the real part of (${a} + ${b}i)(${c} + ${a}i).`,a*c-b*a,"Expand the product and use i² = −1."),()=>q(`For f(x) = x², find g(${c}) where g(x) = f(x − ${a}) + ${b}.`,(c-a)**2+b,"Shift horizontally and vertically as specified, then substitute.")],
+ [()=>q(`Find the dot product of (${a}, ${b}, ${c}) and (${c}, ${a}, ${b}).`,a*c+b*a+c*b,"Multiply corresponding coordinates and add."),()=>q(`Find the modulus squared of (${a} + ${b}i)².`,(a*a+b*b)**2,"Use |z²|² = |z|⁴."),()=>q(`A line is r = (${a}, ${b}, ${c}) + t(1, 2, 3). Find the z-coordinate at t = ${a}.`,c+3*a,"Substitute the parameter into the z component.")],
+ [()=>q(`Given dy/dx = ${a}x and y(0) = ${b}, find y(${c}).`,a*c*c/2+b,"Integrate, then use the initial condition to determine the constant."),()=>q(`A normal population has standard deviation ${a*b}. Find the standard error of the mean for sample size ${b*b}.`,a,"Standard error = σ/√n."),()=>q(`Evaluate the definite integral of ${a}x² + ${b} from 0 to ${3*c}.`,a*(3*c)**3/3+b*3*c,"Integrate each term, then evaluate at the limits.")]
+ ]};
+ const pool=banks[key][u-1];return pool[rnd(0,pool.length-1)]();
+}
+const V4_UNIT_TITLES={"essential":["Number, data and money","Data and travel","Measurement, scales and chance","Graphs, data and loans"],"general":["Money, measurement and linear equations","Linear equations, trigonometry, matrices and data","Bivariate data, time series and sequences","Investing and networking"],"methods":["Surds, algebra, functions and probability","Calculus and further functions","Further calculus and introductory statistics","Further calculus, trigonometry and statistics"],"specialist":["Combinatorics, proof, vectors and matrices","Complex numbers, proof, trigonometry and functions","Further complex numbers, proof, vectors and matrices","Further calculus and statistical inference"]};
+function v4SeniorTopic(subject,unit,t,level){
+ const k=level==="foundation"?1:level==="advanced"?3:2;
+ const rand=(a,b)=>Math.floor(Math.random()*(b-a+1))+a;
+ const a=rand(2,4*k+2),b=rand(2,3*k+2),c=rand(2,3*k+3),p=100*a;
+ const q=(q,a,...steps)=>({q,a:String(a),steps:[...steps,"Answer: "+a]});
+ const dp=(x,n=2)=>(Math.round((x+Number.EPSILON*Math.max(1,Math.abs(x)))*10**n)/10**n).toFixed(n);
+ const gcd=(a,b)=>b?gcd(b,a%b):a;
+ const frac=(a,b)=>{let g=gcd(a,b);return a/g+"/"+b/g;};
+ const topics={
+ essential:[
+ [()=>q(`Calculate ${a} + ${b} × ${c}.`,a+b*c,"Multiply before adding."),()=>q(`A recipe uses flour and sugar in ratio ${a}:${b}. If flour is ${a*c} g, find sugar mass in grams.`,b*c,"Divide flour by its ratio part, then multiply by the sugar part."),()=>q(`A bar graph has counts ${a}, ${b}, ${c} for three categories. Find the total frequency.`,a+b+c,"Add all category frequencies."),()=>q(`A worker earns $${20+a}/h for ${b} hours and spends $${c}. Find the amount left in dollars.`,(20+a)*b-c,"Calculate gross earnings, then subtract spending.")],
+ [()=>q(`Round ${a}.${b%10}${c%10}7 to 2 decimal places.`,dp(Number(`${a}.${b%10}${c%10}7`)),"The third decimal digit is 7; round the hundredths place up."),()=>q(`A town interviews ${a*100} selected residents instead of everyone. Is this a census or sample?`,"sample","A sample is a subset of the population."),()=>q(`A distance-time graph shows ${a*b} km travelled in ${b} hours. Find its average gradient in km/h.`,a,"Divide the vertical distance change by the time change."),()=>q(`A car uses ${a} litres per 100 km. Find litres needed for ${b*100} km.`,a*b,"Multiply the number of 100-km intervals by litres per interval.")],
+ [()=>q(`A job requires ${a*b} tiles, sold in packs of ${c}. How many whole packs must be purchased?`,Math.ceil(a*b/c),"Divide required tiles by pack size and round up."),()=>q(`A rectangular room is ${a} m by ${b} m. Find area in m².`,a*b,"Multiply length by width."),()=>q(`A map has scale 1:${b*100}. A road measures ${a} cm on the map. Find actual distance in metres.`,a*b,"Multiply by the scale denominator and convert cm to metres."),()=>q(`Of ${a+b} observed deliveries, ${a} are on time. Find relative frequency as a fraction.`,frac(a,a+b),"Divide on-time deliveries by total deliveries.")],
+ [()=>q(`A loan of $${p} is repaid in ${b} equal instalments with no interest. Find each instalment in dollars to cents.`,dp(p/b),"Divide principal by the number of instalments."),()=>q(`A linear graph follows y = ${a}x + ${b}. Find y at x = ${c}.`,a*c+b,"Substitute x into the graph's rule."),()=>q(`Data set A has range ${a}; data set B has range ${a+b}. Which has larger spread by range? Enter A or B.`,"B","Compare ranges directly."),()=>q(`A loan of $${p} compounds at ${b}% annually for ${k+1} years with no repayment. Find its balance in dollars to cents.`,dp(p*(1+b/100)**(k+1)),"Multiply principal by (1 + annual rate) raised to the number of years.")]
+ ],
+ general:[
+ [()=>q(`A worker is paid $${20+a}/h for ${b} ordinary hours and ${c} overtime hours at time-and-a-half. Find gross pay in dollars.`,(20+a)*(b+1.5*c),"Calculate ordinary pay and overtime pay separately, then add."),()=>q(`A cylindrical tank has radius ${a} m and height ${b} m. Find volume in m³ using π = 3.14, to 2 decimal places.`,dp(3.14*a*a*b),"Volume = πr²h."),()=>q(`A model has scale 1:${a*100}. Its length is ${b} cm. Find actual length in metres.`,a*b,"Multiply by scale denominator, then divide by 100."),()=>q(`Rearrange A = lw to find w when A = ${a*b} and l = ${a}.`,b,"Divide both sides by l."),()=>q(`A linear graph passes through (0, ${a}) and (${b}, ${a+b*c}). Find its slope.`,c,"Slope = rise/run.")],
+ [()=>q(`Tickets cost $${a} for children and $${a+b} for adults. ${b+c} tickets sell for $${a*(b+c)+b*c}. How many adult tickets were sold?`,c,"Subtract the total if all tickets were children's tickets.","Divide the extra revenue by the adult surcharge."),()=>q(`A right triangle has opposite ${a} m and adjacent ${b} m. Find angle θ in degrees to 2 decimal places.`,dp(Math.atan(a/b)*180/Math.PI),"Take the inverse tangent of opposite/adjacent."),()=>q(`Matrix A has rows [${a}, ${b}] and [${c}, ${a}]. Matrix B has rows [${b}, ${c}] and [${a}, ${b}]. Find entry (2,1) of A+B.`,a+c,"Add the corresponding row-2, column-1 entries."),()=>q(`Find the median of ${a}, ${a+b}, ${a+2*b}, ${a+3*b}, ${a+4*b}.`,a+2*b,"Select the middle ordered value."),()=>q(`A boxplot has Q1 = ${a}, Q3 = ${a+b+c}. Find IQR.`,b+c,"Subtract Q1 from Q3.")],
+ [()=>q(`A two-way table has ${a} members in one category and ${b} in a second, both disjoint. Find the first category percentage of their combined total to 2 decimal places.`,dp(100*a/(a+b)),"Divide the first count by the combined count and multiply by 100."),()=>q(`A least-squares regression model is y = ${a} + ${b}x. For x = ${c}, observed y is ${a+b*c+2}. Find the residual.`,2,"Residual = observed minus predicted."),()=>q(`Three consecutive monthly sales counts are ${10*a}, ${10*b}, ${10*c}. Find their moving average to 2 decimal places.`,dp(10*(a+b+c)/3),"Add the three values and divide by three."),()=>q(`A machine worth $${p} depreciates by ${b}% each year. Find its value after ${k+1} years to cents.`,dp(p*(1-b/100)**(k+1)),"Apply the geometric decay multiplier each year."),()=>q(`Two locations are ${15*k}° of longitude apart. Assuming solar time changes by 1 hour per 15°, find the time difference in hours.`,k,"Divide longitude difference by 15° per hour.")],
+ [()=>q(`Invest $${p} at ${b}% per year compounded annually for ${k+1} years. Find final value to cents.`,dp(p*(1+b/100)**(k+1)),"Use A = P(1+r)ⁿ."),()=>q(`A savings account starts at $${p}. It earns ${b}% each year and receives $${a*10} at the end of each year. Find its balance after 2 years to cents.`,dp((p*(1+b/100)+a*10)*(1+b/100)+a*10),"Apply interest then contribution in year 1.","Repeat for year 2."),()=>q(`A connected tree has ${a+b} vertices. How many edges does it have?`,a+b-1,"A tree has one fewer edge than vertices."),()=>q(`Network edges A–B and B–C have costs ${a} and ${b}; direct A–C costs ${a+b+c}. Find the shortest A-to-C cost.`,a+b,"Compare the two path costs and choose the lower."),()=>q(`A project has two parallel tasks lasting ${a} and ${a+b} days, followed by a shared final task lasting ${c} days. Find minimum completion time in days.`,a+b+c,"Both parallel tasks must finish before the final task; use the longer duration plus the final task.")]
+ ],
+ methods:[
+ [()=>q(`Find the positive root of x² − ${a*a} = 0.`,a,"Factorise the difference of squares or take the square root."),()=>q(`Find the coefficient of x² in (x + ${a})³.`,3*a,"The term is 3 × x² × a."),()=>q(`For f(x) = ${a}x + ${b} and g(x) = x², evaluate f(g(${c})).`,a*c*c+b,"Evaluate the inner function first, then the outer function."),()=>q(`For f(x) = ${a} sin(x) + ${b}, find f(π/2).`,a+b,"sin(π/2) = 1."),()=>q(`A bag has ${a} red and ${b} blue counters. Two are selected without replacement. Find probability of two red as a fraction.`,frac(a*(a-1),(a+b)*(a+b-1)),"Multiply conditional draw probabilities.")],
+ [()=>q(`Solve ${a}^x = ${a**b}.`,b,"Equate exponents."),()=>q(`Evaluate log base ${a} of ${a**b}.`,b,"The logarithm is the exponent required to obtain the argument."),()=>q(`Find the derivative of f(x) = ${a}x² + ${b}x.`,`${2*a}x+${b}`,"Apply the power rule term by term."),()=>q(`A profit model P(x) = −x² + ${2*a}x + ${b} is used. Find the x-value of maximum profit.`,a,"Set P′(x) = −2x + 2a = 0.","The second derivative is negative, confirming a maximum."),()=>q(`Find the derivative value at x = ${c} of f(x) = (${a}x + ${b})².`,2*a*(a*c+b),"Use the chain rule: f′ = 2(ax+b) × a.","Substitute x.")],
+ [()=>q(`Find f′(0) for f(x) = e^(${a}x).`,a,"Chain rule: f′(x) = a e^(ax). At zero e⁰ = 1."),()=>q(`Find the derivative at x = 0 of f(x) = ${a} sin(${b}x), with radians.`,a*b,"Differentiate using the chain rule.","cos(0) = 1."),()=>q(`A particle's position is s(t) = ${a}t² + ${b}t. Find velocity at t = ${c}.`,2*a*c+b,"Velocity is the derivative of position."),()=>q(`Velocity is v(t) = ${a}t + ${b}. Find displacement from t = 0 to t = ${c}.`,a*c*c/2+b*c,"Integrate velocity: at²/2 + bt.","Evaluate at the limits."),()=>q(`X ~ Bin(${10*a}, 0.${b%8+1}). Find E(X).`,a*(b%8+1),"For a binomial variable, E(X) = np.")],
+ [()=>q(`Find the area under y = ${a}x + ${b} from x = 0 to x = ${c}.`,a*c*c/2+b*c,"The function is positive on this interval.","Integrate and evaluate upper minus lower limit."),()=>q(`Two sides of a triangle are ${3*a} and ${4*a}, with included angle 90°. Find the third side.`,5*a,"The cosine rule reduces to Pythagoras because cos(90°) = 0."),()=>q(`A normal distribution has mean ${a*10} and standard deviation ${b}. Find the z-score for x = ${a*10+b*c}.`,c,"Use z = (x − μ)/σ."),()=>q(`In a random sample of ${a+b} people, ${a} have a feature. Find the sample proportion to 3 decimal places.`,dp(a/(a+b),3),"Divide successes by sample size."),()=>q(`A sample proportion is 0.5 from n = ${100*a}. Find the approximate 95% margin of error using 1.96√(p(1−p)/n), to 4 decimal places.`,dp(1.96*Math.sqrt(.25/(100*a)),4),"Calculate the estimated standard error, then multiply by 1.96.")]
+ ],
+ specialist:[
+ [()=>q(`How many unordered pairs can be selected from ${a+b} distinct objects?`,(a+b)*(a+b-1)/2,"Use nC2 = n(n−1)/2."),()=>q(`To prove the sum of two odd integers is even, write them as 2m+1 and 2n+1. Their sum equals 2 times an integer. Is that integer m+n or m+n+1?`,"m+n+1","Add the expressions and factor out 2."),()=>q(`Find the magnitude of vector (${3*a}, ${4*a}).`,5*a,"Magnitude is the square root of the sum of squared components."),()=>q(`Find the dot product of (${a}, ${b}) and (${c}, ${a}).`,a*c+b*a,"Multiply corresponding components and add."),()=>q(`Find the determinant of the matrix with rows [${a}, ${b}] and [${c}, ${a}].`,a*a-b*c,"Use the diagonal product difference.")],
+ [()=>q(`For z = ${a} + ${b}i, find the imaginary coefficient of its conjugate.`,-b,"Conjugation reverses the imaginary part."),()=>q(`Find the real part of (${a} + ${b}i)(${c} + ${a}i).`,a*c-b*a,"Expand and replace i² with −1."),()=>q(`An inscribed angle on an arc is ${5*a}°. Find the central angle on that arc in degrees.`,10*a,"The angle at the centre is twice the angle at the circumference."),()=>q(`For f(x) = ${a} cos(${b}x), find f(0).`,a,"cos(0) = 1."),()=>q(`A transformation matrix has rows [${a}, 0] and [0, ${b}]. Apply it to (${c}, 1) and enter x, y.`,`${a*c}, ${b}`,"Multiply the matrix by the column vector.")],
+ [()=>q(`For z = ${a} + ${b}i, find |z²|².`,(a*a+b*b)**2,"Use |z²| = |z|², then square again."),()=>q(`An induction proof assumes a statement true for n = k and proves it for n = k+1. What additional case is required: base or final?`,"base","The base case starts the implication chain."),()=>q(`Find the dot product of (${a}, ${b}, ${c}) and (${c}, ${a}, ${b}).`,a*c+b*a+c*b,"Multiply corresponding coordinates and sum."),()=>q(`A position vector is r(t) = (${a}t², ${b}t, ${c}). Find the first component of velocity at t = ${k}.`,2*a*k,"Differentiate the first position component with respect to time."),()=>q(`A two-stage Leslie matrix has rows [${a}, ${b}] and [1, 0]. Starting population vector is (${c}, ${a}). Find the first component after one step.`,a*c+b*a,"Multiply the first row by the population column.")],
+ [()=>q(`Evaluate ∫ from 0 to 1 of ${2*a}x(x²+${b}) dx.`,a*(b+.5),"Substitute u=x²+b, du=2x dx.","Evaluate a·u²/2 between u=b and u=b+1."),()=>q(`Find the volume divided by π for the solid formed by rotating y=${a} about the x-axis from x=0 to x=${b}.`,a*a*b,"Use V=π∫y²dx, with constant radius."),()=>q(`Given dy/dx = ${a}x and y(0) = ${b}, find y(${c}).`,a*c*c/2+b,"Integrate and use the initial condition to find C."),()=>q(`A particle has acceleration ${a}, initial velocity ${b} and initial position 0. Find displacement after ${c} seconds.`,b*c+a*c*c/2,"Integrate acceleration to velocity.","Integrate velocity to displacement."),()=>q(`A population has standard deviation ${a*b}. Find the standard error of the mean for a random sample of size ${b*b}.`,a,"Use σ/√n.")]
+ ]
+ };
+ return topics[subject][unit-1][t]();
+}
+const V4_SENIOR_TOPICS={"essential":[["Calculations","Number and ratios","Data representation","Money management"],["Calculations","Data collection","Graphs","Time and motion"],["Calculations","Measurement","Scales and models","Probability and relative frequency"],["Calculations","Bivariate graphs","Comparing data","Loans and compound interest"]],"general":[["Consumer arithmetic","Shape and measurement","Similarity and scale","Algebra","Linear graphs"],["Simultaneous equations and graphs","Applied trigonometry","Matrices","Univariate data 1","Univariate data 2"],["Bivariate data 1","Bivariate data 2","Time series","Growth and decay sequences","Earth geometry and time zones"],["Loans and investments 1","Loans and investments 2","Graphs and networks","Network decisions 1","Network decisions 2"]],"methods":[["Surds and quadratics","Binomial expansion and cubics","Functions and relations","Trigonometric functions","Probability"],["Exponential functions","Logarithms","Introduction to differentiation","Applications of differentiation","Further differentiation"],["Exponential and logarithmic derivatives","Trigonometric derivatives and rules","Further differentiation applications","Introduction to integration","Discrete random variables"],["Further integration","Trigonometry","Normal distribution","Sampling and proportions","Proportion interval estimates"]],"specialist":[["Combinatorics","Proof foundations","Plane vectors","Vector algebra","Matrices"],["Complex numbers","Complex arithmetic","Circle proofs","Trigonometry and functions","Matrix transformations"],["Further complex numbers","Induction and proofs","2D and 3D vectors","Vector calculus","Further matrices"],["Integration techniques","Integral calculus applications","Differential equations","Motion modelling","Statistical inference"]]};
+function seniorYear(y){let subjects=['Essential Mathematics','General Mathematics','Mathematical Methods','Specialist Mathematics'];let out={};subjects.forEach((s,i)=>{let key=['essential','general','methods','specialist'][i];let colors=['#FF9F43','#45B7D1','#6C5CE7','#00B894'];let topics={};for(let u of (y===11?[1,2]:[3,4]))topics['unit'+u]=topic('Unit '+u+' — '+V4_UNIT_TITLES[key][u-1]+' (selected skills)','QCAA 2025 syllabus',()=>v4SeniorBank(key,u,V4_DIFFICULTY));out[key]=strand(s,['🧮','📊','∫','Σ'][i],colors[i],colors[i],'#F7F7FF',topics);for(let u of (y===11?[1,2]:[3,4])){const list=V4_SENIOR_TOPICS[key][u-1],unitTopics={};list.forEach((label,t)=>{const id=key==='essential'?(t===0?'Calculations':'Topic '+t):'Topic '+(t+1);unitTopics['t'+t]=topic(label,'QCAA 2025 · Unit '+u+' · '+id,()=>v4SeniorTopic(key,u,t,V4_DIFFICULTY));});out[key].subStrands['unit'+u]={label:'Unit '+u+' — targeted practice',emoji:'📚',topics:unitTopics};}});return out;}
+function v4DescriptorBank(code,level){
+ const k=level==="foundation"?1:level==="advanced"?3:2;
+ const rnd=(a,b)=>Math.floor(Math.random()*(b-a+1))+a;
+ const a=rnd(2,4*k+2),b=rnd(2,3*k+2),c=rnd(2,3*k+3);
+ const q=(q,a,...steps)=>({q,a:String(a),steps:[...steps,"Answer: "+a]});
+ const gcd=(a,b)=>b?gcd(b,a%b):a;
+ const frac=(a,b)=>{let g=gcd(a,b);return a/g+"/"+b/g;};
+ const dp=(x,n=2)=>(Math.round((x+Number.EPSILON*Math.max(1,Math.abs(x)))*10**n)/10**n).toFixed(n);
+ const cases={
+ "7N01":()=>q(`A square has area ${a*a} cm². Find its side length in cm.`,a,"Side length is the positive square root of the area."),
+ "7N02":()=>q(`In the prime factorisation of ${2**b*3**a}, what is the exponent of 3?`,a,`The number is 2^${b} × 3^${a}.`,"The exponent counts the factors of 3."),
+ "7N03":()=>q(`In expanded notation, the leading digit of ${a%9+1}00${b%10} represents how many units?`,(a%9+1)*1000,"The first digit is in the thousands place."),
+ "7N04":()=>q(`Convert ${a}/${a+b} to a decimal to 3 decimal places.`,dp(a/(a+b),3),"Divide numerator by denominator; round at the end."),
+ "7N05":()=>q(`Round ${a}.${b%10}${c%10}${(a+b)%10} to 2 decimal places.`,dp(Number(`${a}.${b%10}${c%10}${(a+b)%10}`)),"Look at the third decimal digit. Round the hundredths digit up if it is 5 or more."),
+ "7N06":()=>q(`A recipe needs ${a}/${b} L of milk. You make ${c} batches. Find the total in litres as a fraction.`,frac(a*c,b),"Multiply the numerator by the number of batches and reduce."),
+ "7N07":()=>q(`The temperature is ${-a}°C and rises by ${b}°C before falling by ${c}°C. Find final temperature in degrees.`,b-a-c,"Add the rise and subtract the fall from the starting temperature."),
+ "7N08":()=>q(`Share ${a*b+a*c} points in the ratio ${b}:${c}. How many points go to the first group?`,a*b,`There are ${b+c} equal parts, each worth ${a}.`,"Multiply by the first group's share."),
+ "7N09":()=>q(`A budget of $${100*a} includes a purchase costing ${5*b}% of the budget. How much remains in dollars?`,dp(a*100*(1-5*b/100)),"Find the purchase cost as a percentage, then subtract it from the budget."),
+ "7A01":()=>q(`Use the formula C = ${a}n + ${b}. Find C when n = ${c}.`,a*c+b,"Substitute the given value for n and calculate."),
+ "7A02":()=>q(`Write an expression for ${b} more than ${a} times x.`,`${a}x+${b}`,"Multiply x by the first number, then add the constant."),
+ "7A03":()=>q(`Solve ${a}x + ${b} = ${a*c+b}.`,c,`Subtract ${b} and divide by ${a}.`,`Substitution gives ${a} × ${c} + ${b} = ${a*c+b}.`),
+ "7A04":()=>q(`A distance–time graph rises steadily from (${a} h, ${b} km) to (${a+1} h, ${b+c} km). How much does distance increase in that interval, in km?`,c,"Compare final distance with initial distance."),
+ "7A05":()=>q(`A tile pattern follows T = ${a}n + ${b}. Find T at stage ${c}.`,a*c+b,"Use the rule to calculate the requested table value."),
+ "7A06":()=>q(`For A = lw, length ${a} cm is fixed and width increases from ${b} to ${2*b} cm. By what factor does area change?`,2,"With length fixed, area is proportional to width."),
+ "7M01":()=>q(`Find the area in cm² of a parallelogram with base ${a} cm and perpendicular height ${b} cm.`,a*b,"Area = base × perpendicular height."),
+ "7M02":()=>q(`A triangular prism has a right triangular cross-section with legs ${a} cm and ${b} cm and length ${c} cm. Find volume in cm³.`,a*b*c/2,"Cross-section area = ab/2.","Volume = cross-section area × length."),
+ "7M03":()=>q(`A circle has diameter ${2*a} cm. Use π = 3.14 to find its circumference in cm to 2 decimal places.`,dp(6.28*a),"Circumference = π × diameter."),
+ "7M04":()=>q(`Two parallel lines are crossed by a transversal. A co-interior angle is ${30+5*a}°. Find the other in degrees.`,150-5*a,"Co-interior angles are supplementary."),
+ "7M05":()=>q(`A triangle has angles ${20+5*a}° and ${30+3*b}°. Find the third angle in degrees.`,130-5*a-3*b,"Triangle angles sum to 180°."),
+ "7M06":()=>q(`A drink uses concentrate and water in the ratio 1:${b}. For ${a*(b+1)} mL of drink, find the concentrate in mL.`,a,"The total contains one concentrate part and b water parts.","Divide total volume by number of parts."),
+ "7SP01":()=>q(`Which view of a cuboid shows the length and width but not height: top, front or side?`,"top","A plan view looks down onto the horizontal dimensions."),
+ "7SP02":()=>q(`A triangle has side lengths ${a}, ${a}, ${a}. Classify it by sides.`,"equilateral","An equilateral triangle has three equal sides."),
+ "7SP03":()=>q(`Translate (${a}, ${b}) by ${c} units right and ${k} units down. Enter x, y.`,`${a+c}, ${b-k}`,"Add the horizontal shift and subtract the vertical shift."),
+ "7SP04":()=>q(`An algorithm checks whether a polygon has 4 sides and four right angles. Does the shape pass the rectangle test if both conditions are true? Enter yes or no.`,"yes","Four right angles in a quadrilateral define a rectangle, including squares."),
+ "7ST01":()=>q(`Find the mean of ${a}, ${a+b}, ${a+2*b}.`,a+b,"Add all observations and divide by 3."),
+ "7ST02":()=>q(`A stem-and-leaf display (stem=tens) has stem ${a%9+1} and leaves 1, 4, 7. Find the range.`,6,"The three values share the same tens digit. Subtract the smallest from the largest."),
+ "7ST03":()=>q(`A survey records the time taken to run a race, measured to the nearest tenth of a second. Is time a discrete or continuous numerical variable?`,"continuous","Time can take any value in an interval, even though measurement is rounded."),
+ "7P01":()=>q(`A fair spinner has ${a+b} equal sectors, ${a} of which are red. Find the probability of red as a fraction.`,frac(a,a+b),"Divide favourable equally likely outcomes by total outcomes."),
+ "7P02":()=>q(`A fair coin is tossed ${20*a} times and gives ${11*a} heads. Find observed relative frequency of heads as a fraction.`,frac(11,20),"Divide observed heads by number of trials; compare with theoretical 1/2."),
+ "8N01":()=>q(`Is √${[2,3,5,7,11][a%5]} rational or irrational?`,"irrational","Square roots of positive integers that are not perfect squares are irrational."),
+ "8N02":()=>q(`Simplify ${a}^${b} × ${a}^${c}. Enter the exponent.`,b+c,"Add exponents for multiplication of the same base."),
+ "8N03":()=>q(`Does 1/${[3,6,7,9,11][a%5]} have a terminating or recurring decimal expansion?`,"recurring","After reducing the fraction, a terminating decimal requires denominator prime factors of 2 and/or 5 only."),
+ "8N04":()=>q(`Calculate ${-a} × ${b} − ${c}.`,-a*b-c,"Multiply first; a negative times a positive is negative. Then subtract."),
+ "8N05":()=>q(`A price of $${100*a} increases by ${b}% and then decreases by ${c}%. Find final price in dollars to cents.`,dp(100*a*(1+b/100)*(1-c/100)),"Use the increase multiplier, then the decrease multiplier on the new price."),
+ "8A01":()=>q(`Expand ${a}(x + ${b}).`,`${a}x+${a*b}`,"Distribute the multiplier over both terms."),
+ "8A02":()=>q(`Solve ${a}x − ${b} = ${a*c-b}.`,c,`Add ${b} to both sides and divide by ${a}.`),
+ "8A03":()=>q(`A taxi charges $${a} plus $${b} per km. Calculate fare in dollars for ${c} km.`,a+b*c,"Use a linear model with intercept and per-kilometre rate."),
+ "8A04":()=>q(`A line y = ${a}x + ${b} is changed to y = ${a}x + ${b+c}. By how many units does the y-intercept increase?`,c,"The coefficient of x is unchanged; the constant is the y-intercept."),
+ "8M01":()=>q(`An L-shaped area is a ${a+b} m by ${b+c} m rectangle with an ${a} m by ${c} m rectangle removed. Find its area in m².`,(a+b)*(b+c)-a*c,"Find the full rectangle's area and subtract the missing rectangle."),
+ "8M02":()=>q(`A tank measures ${a} cm by ${b} cm by ${c*10} cm. Find capacity in mL.`,a*b*c*10,"Multiply dimensions to obtain cm³.","One cubic centimetre equals one millilitre."),
+ "8M03":()=>q(`A circle has radius ${a} cm. Find area in cm² using π = 3.14 to 2 decimal places.`,dp(3.14*a*a),"A = πr²."),
+ "8M04":()=>q(`A flight leaves a city at 10:00 local time, takes ${k+2} hours, and arrives in a city ${k} hours ahead. Enter the local arrival hour using 24-hour time, without minutes.`,12+2*k,"Add flight duration and time zone offset to departure time."),
+ "8M05":()=>q(`A car travels ${a*b*10} km in ${b} hours. Find average speed in km/h.`,a*10,"Speed is distance divided by time."),
+ "8M06":()=>q(`A right triangle has legs ${3*a} and ${4*a} cm. Find hypotenuse length in cm.`,5*a,"Use Pythagoras' theorem and take the positive square root."),
+ "8M07":()=>q(`A shop sells ${a} kg of apples for $${a*b}. At the same rate, find the cost in dollars of ${c} kg.`,b*c,"Calculate the unit price, then multiply by the new quantity."),
+ "8SP01":()=>q(`Two triangles have corresponding sides 3, 4, 5 and ${3*a}, ${4*a}, ${5*a}. Are they similar? Enter yes or no.`,"yes","All corresponding sides are proportional, so SSS similarity applies."),
+ "8SP02":()=>q(`A parallelogram has an interior angle of ${20+5*a}°. Find an adjacent angle in degrees.`,160-5*a,"Opposite sides are parallel, so adjacent interior angles sum to 180°."),
+ "8SP03":()=>q(`A point (${a}, ${b}, ${c}) moves ${k} units in the positive z direction. Enter x, y, z.`,`${a}, ${b}, ${c+k}`,"The x and y coordinates are unchanged."),
+ "8SP04":()=>q(`A similarity algorithm compares ratios of corresponding sides. Triangles with side lengths 3, 4, 5 and ${3*a}, ${4*a}, ${5*a} are tested. Do all ratios agree? Enter yes or no.`,"yes","Every corresponding side is multiplied by the same scale factor."),
+ "8ST01":()=>q(`A school asks every enrolled student a question. Is the method a census or sample?`,"census","A census collects data from every member of the target population."),
+ "8ST02":()=>q(`A researcher randomly selects ${a} students from a class list. Is this random or non-random sampling?`,"random","Random selection gives members of the population a chance of being selected."),
+ "8ST03":()=>q(`Two random samples from the same population have sizes ${a*10} and ${a*100}. Which sample size generally gives less sampling variation?`,a*100,"Larger random samples typically yield more stable estimates."),
+ "8ST04":()=>q(`A survey asks only members of a school sports team about the whole school's sports participation. Is the sample likely biased? Enter yes or no.`,"yes","Team members are more likely to participate than the general school population."),
+ "8P01":()=>q(`An event has probability ${a}/20. Find the probability of its complement as a fraction.`,frac(20-a,20),"An event and its complement have total probability one."),
+ "8P02":()=>q(`A group has ${a} students who choose only tea, ${b} only coffee, and ${c} both. How many choose tea or coffee?`,a+b+c,"Add the disjoint groups once each."),
+ "8P03":()=>q(`In ${20*a} repeated two-coin trials, both coins land heads ${5*a+b} times. Find the estimated probability of two heads to 3 decimal places.`,dp((5*a+b)/(20*a),3),"Relative frequency = observed successes divided by all trials."),
+ "9N01":()=>q(`Calculate √${a*a+1} + ${b}/${c} to 3 decimal places.`,dp(Math.sqrt(a*a+1)+b/c,3),"Use the calculator for the irrational square root and rational fraction; round only the final sum."),
+ "9A01":()=>q(`Simplify x^${a} × x^${b}. Enter the exponent.`,a+b,"For a common base, add exponents."),
+ "9A02":()=>q(`Expand (x + ${a})(x + ${b}).`,`x²+${a+b}x+${a*b}`,"Multiply all pairs of terms; collect the linear terms."),
+ "9A03":()=>q(`Find gradient between (${a}, ${b}) and (${a+c}, ${b+a*c}).`,a,"Gradient is change in y divided by change in x."),
+ "9A04":()=>q(`Solve x² − ${2*a+b}x + ${a*(a+b)} = 0. Enter both solutions separated by a comma.`,`${a}, ${a+b}`,`Factorise into (x − ${a})(x − ${a+b}).`,"Set each factor equal to zero."),
+ "9A05":()=>q(`A business models its daily income by I = ${a}x + ${b}, where x is the number of sales. Find I for ${c} sales.`,a*c+b,"Substitute the number of sales into the linear model."),
+ "9A06":()=>q(`For y = x² + ${a}, the constant is increased by ${b}. How many units upward does the graph move?`,b,"Changing the additive constant translates the graph vertically."),
+ "9M01":()=>q(`Find volume of a cylinder with radius ${a} cm and height ${b} cm using π = 3.14, to 2 decimal places.`,dp(3.14*a*a*b),"V = πr²h."),
+ "9M02":()=>q(`Express ${a} × 10^${b} metres as an ordinary number.`,a*10**b,"Multiply by the indicated power of ten."),
+ "9M03":()=>q(`A right triangle has opposite side ${a} and adjacent side ${b}. Find tan θ to 3 decimal places.`,dp(a/b,3),"tan θ = opposite/adjacent."),
+ "9M04":()=>q(`A measured length of ${a*100} cm has absolute error ${b} cm. Find percentage error relative to measured length to 2 decimal places.`,dp(b/a),"Divide absolute error by measured length and multiply by 100."),
+ "9M05":()=>q(`A scale drawing uses 1:${a*100}. A line measures ${b} cm. Find actual length in metres.`,a*b,"Multiply by scale factor then divide by 100 cm per metre."),
+ "9SP01":()=>q(`Similar right triangles have opposite and adjacent sides ${a}, ${b} and ${a*c}, ${b*c}. Find the common tangent ratio as a fraction.`,frac(a,b),"The common scale cancels in opposite/adjacent."),
+ "9SP02":()=>q(`A triangle has area ${a} cm². It is enlarged by factor ${b}. Find its new area in cm².`,a*b*b,"Area is multiplied by the square of the linear scale factor."),
+ "9SP03":()=>q(`A construction algorithm draws two circles of equal radius centred at the endpoints of a segment. A line through both circle intersections meets the segment at its midpoint. Is this line perpendicular to the segment? Enter yes or no.`,"yes","Each intersection is equidistant from the endpoints, so both lie on the perpendicular bisector."),
+ "9ST01":()=>q(`A survey reports a population mean estimated from ${a*100} randomly selected people. Is the reported mean a sample estimate or exact population value? Enter estimate or exact.`,"estimate","A sample statistic estimates a population parameter and has sampling uncertainty."),
+ "9ST02":()=>q(`A cycling survey recruits participants from a cycling club to estimate cycling frequency across the whole city. Is this likely biased? Enter yes or no.`,"yes","Club members are not representative of all residents."),
+ "9ST03":()=>q(`Five measurements are ${a}, ${a}, ${a}, ${a}, ${a+5*b}. Find the mean.`,a+b,"The large fifth value raises the mean; add all values and divide by five."),
+ "9ST04":()=>q(`Which display best shows frequencies of continuous grouped data: histogram or pie chart?`,"histogram","A histogram displays frequencies over numerical intervals."),
+ "9ST05":()=>q(`An investigation finds a correlation using a small convenience sample. Can it establish causation by itself? Enter yes or no.`,"no","Association alone does not establish causation; sampling and confounding affect conclusions."),
+ "9P01":()=>q(`A bag has ${a} red and ${b} blue balls. Two are drawn without replacement. Find probability of two red as a fraction.`,frac(a*(a-1),(a+b)*(a+b-1)),"Multiply P(first red) by P(second red given first red)."),
+ "9P02":()=>q(`Of ${a+b+c} trials, A only occurs ${a} times, B only ${b} times and both ${c} times. Find relative frequency of A and B as a fraction.`,frac(c,a+b+c),"The intersection count is the number of trials with both events."),
+ "9P03":()=>q(`In ${20*a} two-coin trials, two heads occur ${5*a+b} times. Find the difference between observed probability and theoretical 1/4 to 3 decimal places.`,dp(b/(20*a),3),"Calculate the observed proportion and subtract the theoretical probability."),
+ "10N01":()=>q(`A length is rounded down by ${a} mm. If ${b} identical rounded lengths are added, find accumulated absolute error in mm.`,a*b,"The individual errors all have the same direction, so they add."),
+ "10A01":()=>q(`Simplify x^${a+b} ÷ x^${b}. Enter the exponent (x is nonzero).`,a,"Subtract the exponent in the denominator."),
+ "10A02":()=>q(`Solve simultaneously x + y = ${a+b}, x − y = ${a-b}. Enter x, y.`,`${a}, ${b}`,"Add equations to eliminate y, then substitute to solve for y."),
+ "10A03":()=>q(`Solve ${a}^x = ${a**b}.`,b,"Equate exponents for the same positive base."),
+ "10A04":()=>q(`A population of ${a*100} grows by ${b}% per year for ${c} years. Find the final population to the nearest whole number.`,Math.round(a*100*(1+b/100)**c),"Use the exponential growth multiplier raised to the number of years.","Round at the end."),
+ "10A05":()=>q(`For y = ${a}x + ${b}, changing slope to ${a+c} changes the y-intercept by how many units?`,0,"The constant term stays fixed, so the y-intercept does not change."),
+ "10M01":()=>q(`Two rectangular blocks of dimensions ${a} × ${b} × ${c} cm and ${a} × ${b} × ${c+1} cm are joined with no overlap. Find total volume in cm³.`,a*b*(2*c+1),"Add the individual volumes."),
+ "10M02":()=>q(`A base-10 logarithmic scale changes from level ${a} to level ${a+b}. By what factor does the original quantity increase?`,10**b,"The difference in logarithms is the exponent of the multiplicative factor."),
+ "10M03":()=>q(`A tower is ${a*2} m away on level ground. The angle of elevation is 45°. Ignoring eye height, find tower height in metres.`,a*2,"tan 45° = 1, so opposite equals adjacent."),
+ "10M04":()=>q(`A rectangle's length is recorded as ${a*10} cm rather than ${a*10+b} cm. Its width is exactly ${c} cm. Find the absolute error in the calculated area in cm².`,b*c,"Multiply the length error by the exact width."),
+ "10M05":()=>q(`A solid model has volume ${a} cm³ and is enlarged by factor ${b}. Find new volume in cm³.`,a*b**3,"Volume scales by the cube of the linear enlargement factor."),
+ "10SP01":()=>q(`An angle of ${5*a}° is subtended by a chord at the circumference. Find the central angle subtended by the same arc in degrees.`,10*a,"The central angle is twice the inscribed angle on the same arc."),
+ "10SP02":()=>q(`A network contains only links A–B, B–C, C–D. How many edges are traversed from A to D on the shortest path?`,3,"Follow the only connected path through B and C."),
+ "10SP03":()=>q(`A route algorithm compares A–B–C with edge costs ${a}, ${b} against a direct A–C edge costing ${a+b+c}. Find the cheaper route cost.`,a+b,"Add the first two edge costs, then compare with the direct edge."),
+ "10ST01":()=>q(`A news report generalises from a voluntary online poll to all voters. Is selection bias a plausible limitation? Enter yes or no.`,"yes","Voluntary responses can differ systematically from the target population."),
+ "10ST02":()=>q(`A boxplot has Q1 = ${a} and Q3 = ${a+b+c}. Find interquartile range.`,b+c,"Subtract Q1 from Q3."),
+ "10ST03":()=>q(`Scatterplot points are (1, ${a}), (2, ${a+b}), (3, ${a+2*b}). Is the linear association positive or negative?`,"positive","y increases with x."),
+ "10ST04":()=>q(`A two-way table records ${a} girls choosing art and ${b} choosing music; each girl chooses exactly one. Find the girls' total.`,a+b,"Sum the two category counts."),
+ "10ST05":()=>q(`An observational study finds a positive association between two variables. Does this alone demonstrate that one causes the other? Enter yes or no.`,"no","Unmeasured variables or reverse causation may explain an association."),
+ "10P01":()=>q(`Of ${a+b+c} students, ${a+b} play sport and ${a} of those play tennis. Given a student plays sport, find P(tennis) as a fraction.`,frac(a,a+b),"The denominator is restricted to the students who play sport."),
+ "10P02":()=>q(`A simulation records ${20*(a+b)} trials in which A occurs; B also occurs in ${20*a}. Estimate P(B given A) as a fraction.`,frac(a,a+b),"Divide the count of both events by the count of A.")
+ };
+ if(!cases[code])throw Error("Unknown AC9 code: "+code);
+ return cases[code]();
+}
+const V4_AC_DESCRIPTORS=[{"year":7,"strand":"number","code":"7N01","label":"Squares and roots"},{"year":7,"strand":"number","code":"7N02","label":"Prime factorisation"},{"year":7,"strand":"number","code":"7N03","label":"Expanded place value"},{"year":7,"strand":"number","code":"7N04","label":"Rational representations"},{"year":7,"strand":"number","code":"7N05","label":"Rounding and estimation"},{"year":7,"strand":"number","code":"7N06","label":"Fraction and decimal operations"},{"year":7,"strand":"number","code":"7N07","label":"Integer addition and subtraction"},{"year":7,"strand":"number","code":"7N08","label":"Ratios"},{"year":7,"strand":"number","code":"7N09","label":"Financial modelling"},{"year":7,"strand":"algebra","code":"7A01","label":"Substitution into formulas"},{"year":7,"strand":"algebra","code":"7A02","label":"Algebraic expressions"},{"year":7,"strand":"algebra","code":"7A03","label":"Linear equations"},{"year":7,"strand":"algebra","code":"7A04","label":"Graph interpretation"},{"year":7,"strand":"algebra","code":"7A05","label":"Patterns and tables"},{"year":7,"strand":"algebra","code":"7A06","label":"Changing formula variables"},{"year":7,"strand":"measurement","code":"7M01","label":"Triangle and parallelogram area"},{"year":7,"strand":"measurement","code":"7M02","label":"Prism volume"},{"year":7,"strand":"measurement","code":"7M03","label":"Circle relationships"},{"year":7,"strand":"measurement","code":"7M04","label":"Parallel-line angles"},{"year":7,"strand":"measurement","code":"7M05","label":"Polygon angles"},{"year":7,"strand":"measurement","code":"7M06","label":"Ratio modelling"},{"year":7,"strand":"space","code":"7SP01","label":"2D representations"},{"year":7,"strand":"space","code":"7SP02","label":"Shape classification"},{"year":7,"strand":"space","code":"7SP03","label":"Coordinate transformations"},{"year":7,"strand":"space","code":"7SP04","label":"Classification algorithms"},{"year":7,"strand":"statistics","code":"7ST01","label":"Summary statistics"},{"year":7,"strand":"statistics","code":"7ST02","label":"Numerical displays"},{"year":7,"strand":"statistics","code":"7ST03","label":"Investigation planning"},{"year":7,"strand":"probability","code":"7P01","label":"Single-stage probability"},{"year":7,"strand":"probability","code":"7P02","label":"Experimental relative frequency"},{"year":8,"strand":"number","code":"8N01","label":"Irrational numbers"},{"year":8,"strand":"number","code":"8N02","label":"Exponent laws"},{"year":8,"strand":"number","code":"8N03","label":"Recurring decimals"},{"year":8,"strand":"number","code":"8N04","label":"Rational operations"},{"year":8,"strand":"number","code":"8N05","label":"Percentage modelling"},{"year":8,"strand":"algebra","code":"8A01","label":"Linear expressions"},{"year":8,"strand":"algebra","code":"8A02","label":"Linear equations"},{"year":8,"strand":"algebra","code":"8A03","label":"Linear modelling"},{"year":8,"strand":"algebra","code":"8A04","label":"Parameter changes"},{"year":8,"strand":"measurement","code":"8M01","label":"Composite area"},{"year":8,"strand":"measurement","code":"8M02","label":"Prism capacity"},{"year":8,"strand":"measurement","code":"8M03","label":"Circle measurement"},{"year":8,"strand":"measurement","code":"8M04","label":"Duration and time zones"},{"year":8,"strand":"measurement","code":"8M05","label":"Rates"},{"year":8,"strand":"measurement","code":"8M06","label":"Pythagoras"},{"year":8,"strand":"measurement","code":"8M07","label":"Rate modelling"},{"year":8,"strand":"space","code":"8SP01","label":"Congruence and similarity conditions"},{"year":8,"strand":"space","code":"8SP02","label":"Quadrilateral properties"},{"year":8,"strand":"space","code":"8SP03","label":"3D coordinates"},{"year":8,"strand":"space","code":"8SP04","label":"Similarity algorithms"},{"year":8,"strand":"statistics","code":"8ST01","label":"Data collection methods"},{"year":8,"strand":"statistics","code":"8ST02","label":"Random sampling"},{"year":8,"strand":"statistics","code":"8ST03","label":"Sample variation"},{"year":8,"strand":"statistics","code":"8ST04","label":"Sampling investigations"},{"year":8,"strand":"probability","code":"8P01","label":"Complementary events"},{"year":8,"strand":"probability","code":"8P02","label":"Combined outcomes"},{"year":8,"strand":"probability","code":"8P03","label":"Experimental compound probability"},{"year":9,"strand":"number","code":"9N01","label":"Real-number calculations"},{"year":9,"strand":"algebra","code":"9A01","label":"Exponent laws with variables"},{"year":9,"strand":"algebra","code":"9A02","label":"Quadratic expansion"},{"year":9,"strand":"algebra","code":"9A03","label":"Coordinate geometry"},{"year":9,"strand":"algebra","code":"9A04","label":"Quadratic equations"},{"year":9,"strand":"algebra","code":"9A05","label":"Modelling change"},{"year":9,"strand":"algebra","code":"9A06","label":"Function parameters"},{"year":9,"strand":"measurement","code":"9M01","label":"Cylinder and prism volume"},{"year":9,"strand":"measurement","code":"9M02","label":"Scientific notation"},{"year":9,"strand":"measurement","code":"9M03","label":"Right-triangle trigonometry"},{"year":9,"strand":"measurement","code":"9M04","label":"Measurement error"},{"year":9,"strand":"measurement","code":"9M05","label":"Scale and proportion"},{"year":9,"strand":"space","code":"9SP01","label":"Trigonometric ratios and similarity"},{"year":9,"strand":"space","code":"9SP02","label":"Enlargement"},{"year":9,"strand":"space","code":"9SP03","label":"Construction algorithms"},{"year":9,"strand":"statistics","code":"9ST01","label":"Survey estimates"},{"year":9,"strand":"statistics","code":"9ST02","label":"Sampling bias"},{"year":9,"strand":"statistics","code":"9ST03","label":"Outliers and distributions"},{"year":9,"strand":"statistics","code":"9ST04","label":"Display selection"},{"year":9,"strand":"statistics","code":"9ST05","label":"Investigation conclusions"},{"year":9,"strand":"probability","code":"9P01","label":"Compound draws"},{"year":9,"strand":"probability","code":"9P02","label":"Intersection and union"},{"year":9,"strand":"probability","code":"9P03","label":"Compound experiments"},{"year":10,"strand":"number","code":"10N01","label":"Repeated approximation"},{"year":10,"strand":"algebra","code":"10A01","label":"Exponent algebra"},{"year":10,"strand":"algebra","code":"10A02","label":"Simultaneous equations"},{"year":10,"strand":"algebra","code":"10A03","label":"Exponential equations"},{"year":10,"strand":"algebra","code":"10A04","label":"Growth and decay modelling"},{"year":10,"strand":"algebra","code":"10A05","label":"Function experiments"},{"year":10,"strand":"measurement","code":"10M01","label":"Composite objects"},{"year":10,"strand":"measurement","code":"10M02","label":"Logarithmic scales"},{"year":10,"strand":"measurement","code":"10M03","label":"Applied trigonometry"},{"year":10,"strand":"measurement","code":"10M04","label":"Impact of measurement errors"},{"year":10,"strand":"measurement","code":"10M05","label":"Spatial scaling"},{"year":10,"strand":"space","code":"10SP01","label":"Geometric reasoning"},{"year":10,"strand":"space","code":"10SP02","label":"Network connectedness"},{"year":10,"strand":"space","code":"10SP03","label":"Spatial algorithms"},{"year":10,"strand":"statistics","code":"10ST01","label":"Media claims and bias"},{"year":10,"strand":"statistics","code":"10ST02","label":"Boxplots and spread"},{"year":10,"strand":"statistics","code":"10ST03","label":"Scatterplot association"},{"year":10,"strand":"statistics","code":"10ST04","label":"Two-way tables"},{"year":10,"strand":"statistics","code":"10ST05","label":"Bivariate investigations"},{"year":10,"strand":"probability","code":"10P01","label":"Conditional probability"},{"year":10,"strand":"probability","code":"10P02","label":"Conditional experiments"}];
+function v4ExamBank(year,kind,unit,level){
+ const k=level==="foundation"?1:level==="advanced"?3:2;
+ const rand=(a,b)=>Math.floor(Math.random()*(b-a+1))+a;
+ const a=rand(2,3*k+3),b=rand(2,3*k+2),c=rand(2,3*k+1),p=100*a;
+ const q=(q,a,...steps)=>({q,a:String(a),steps:[...steps,"Answer: "+a]});
+ const dp=(x,n=2)=>(Math.round((x+Number.EPSILON*Math.max(1,Math.abs(x)))*10**n)/10**n).toFixed(n);
+ const gcd=(a,b)=>b?gcd(b,a%b):a;
+ const frac=(a,b)=>{let g=gcd(a,b);return a/g+"/"+b/g;};
+ const lower={
+ 7:{
+ number:()=>q(`A class raises $${p}. It spends ${5*b}% of the total and divides the remainder equally among ${c} groups. Find each group's amount in dollars to cents.`,dp(p*(1-5*b/100)/c),"Find the remaining fraction after spending.","Multiply by the starting money and divide by the number of groups."),
+ algebra:()=>q(`A club charges a $${a} joining fee and $${b} per session. A member has a budget of $${a+b*c+b-1}. How many whole sessions can be attended?`,c,"Subtract the joining fee.","Divide the remaining budget by the session charge and round down."),
+ measurement:()=>q(`A rectangular garden is ${a+b} m long and ${b+c} m wide. A triangular pond of base ${a} m and perpendicular height ${c} m is inside it. Find the remaining area in m².`,(a+b)*(b+c)-a*c/2,"Calculate rectangular area.","Subtract the pond area, calculated as base × height ÷ 2."),
+ space:()=>q(`A point (${a}, ${b}) is reflected in the y-axis and then translated ${c} units right. Enter its final x, y.`,`${c-a}, ${b}`,"Reflection gives (−a,b).","Add the translation to the x-coordinate."),
+ statistics:()=>q(`Four measurements are ${a}, ${a+b}, ${a+2*b}, ${a+3*b}. A fifth value must make the mean ${a+2*b}. Find the fifth value.`,a+4*b,"Target total = five times the required mean.","Subtract the sum of the four known observations."),
+ probability:()=>q(`A spinner has ${a+b} equal sectors, ${a} red. Over ${10*(a+b)} spins, how many red outcomes are expected?`,10*a,"Find probability red = a/(a+b).","Multiply by number of spins.")
+ },
+ 8:{
+ number:()=>q(`A jacket costs $${p}. Its price increases by ${b}% and then decreases by ${c}%. Find final price to cents.`,dp(p*(1+b/100)*(1-c/100)),"Multiply by the increase factor.","Multiply the new amount by the discount factor."),
+ algebra:()=>q(`A printer charges $${a} setup plus $${b} per poster. A second printer charges $${a+c*b} setup plus $${b-1} per poster. For how many posters do the prices match?`,c*b,"Set the two linear cost expressions equal.","The difference in setup costs equals the number of posters times the $1 unit price difference."),
+ measurement:()=>q(`A rectangle is ${3*a} m by ${4*a} m. A diagonal path costs $${b} per metre to construct. Find the total path cost in dollars.`,5*a*b,"Calculate diagonal using Pythagoras.","Multiply diagonal length by cost per metre."),
+ space:()=>q(`A model triangle has corresponding sides 3, 4, 5 cm. Its enlarged copy has longest side ${5*b} cm. Find the perimeter of the enlarged triangle in cm.`,12*b,"Scale factor = enlarged longest side ÷ original longest side.","Multiply original perimeter (12 cm) by the factor."),
+ statistics:()=>q(`Sample A has ${10*a} people with ${a} reporting a feature. Sample B has ${10*b} people with ${2*b} reporting it. Combining disjoint samples, find the overall proportion to 3 decimal places.`,dp((a+2*b)/(10*(a+b)),3),"Add the feature counts and add the sample sizes.","Divide total feature count by combined sample size."),
+ probability:()=>q(`A café offers ${a} drinks and ${b} snacks. One drink and snack are chosen uniformly and independently. One particular drink is unavailable. How many combinations remain?`,(a-1)*b,"Remove one drink from the available choices.","Multiply the remaining drinks by the snack choices.")
+ },
+ 9:{
+ number:()=>q(`A square room has area ${a*a+1} m². A trim costing $${b} per metre goes around its four sides. Find trim cost in dollars to cents.`,dp(4*Math.sqrt(a*a+1)*b),"Calculate side length using the square root.","Multiply by four and then the rate. Round at the end."),
+ algebra:()=>q(`A rectangle has length x+${a} and width x+${b}. Its area is ${(c+a)*(c+b)}. For x positive, find x.`,c,"Expand the area expression and form a quadratic equation.","Solve and discard the negative solution, since the problem specifies positive x."),
+ measurement:()=>q(`A cylindrical container has radius ${a} cm and height ${b} cm. It is ${10*c}% full. Use π=3.14 and find the liquid volume in cm³ to 2 decimal places.`,dp(3.14*a*a*b*c/10),"Calculate the full volume πr²h.","Multiply by the filled fraction."),
+ space:()=>q(`A triangular logo has area ${a} cm². It is enlarged by factor ${b} and then reduced by factor 1/${c}. Find final area to 2 decimal places.`,dp(a*(b/c)**2),"Multiply the linear factors to obtain the overall factor.","Square that factor and multiply by original area."),
+ statistics:()=>q(`A data set of ${a} observations has mean ${b}. A new observation ${b+c} is added. Find the new mean to 2 decimal places.`,dp((a*b+b+c)/(a+1)),"Reconstruct the old total by multiplying count by mean.","Add the observation and divide by the new count."),
+ probability:()=>q(`A bag has ${a} red and ${b} blue counters. Two are drawn without replacement. Find the probability of one of each colour as a fraction.`,frac(2*a*b,(a+b)*(a+b-1)),"Calculate red then blue and blue then red.","Add these disjoint outcome probabilities.")
+ },
+ 10:{
+ number:()=>q(`A measurement of ${100*a+b} mm is approximated as ${100*a} mm. A rectangular area uses this measured length and exact width ${c} mm. Find the absolute area error in mm².`,b*c,"Find the difference between exact and approximate lengths.","Multiply by the exact width."),
+ algebra:()=>q(`Plan A charges $${a} plus $${b+1} per unit. Plan B charges $${a+c} plus $${b} per unit. Find the total dollar cost when the plans are equal.`,a+(b+1)*c,"Equate costs to find the break-even quantity.","Substitute that quantity into either cost rule."),
+ measurement:()=>q(`A solid cube with side ${a} cm is enlarged by factor ${b}. Find the increase in volume in cm³.`,(a*b)**3-a**3,"Find the original and enlarged side lengths.","Cube each side length and subtract the volumes."),
+ space:()=>q(`A route network has edges A–B costing ${a}, B–C costing ${b}, C–D costing ${c}, and A–D costing ${a+b+c+2}. Find the difference between the two A–D route costs.`,2,"Calculate the route cost through B and C.","Subtract this sum from the direct route cost."),
+ statistics:()=>q(`Group A has ${a} observations with mean ${b}. Group B has ${c} observations with mean ${b+4}. Find the combined mean to 2 decimal places.`,dp((a*b+c*(b+4))/(a+c)),"Convert each mean into a group total.","Add totals and divide by the combined number of observations."),
+ probability:()=>q(`A survey has ${a+b+c} respondents. ${a+b} are members of a club, and ${a} of the members attend an event. ${c} non-members attend. Among all attendees, find the probability a randomly selected attendee is a member as a fraction.`,frac(a,a+c),"Identify the conditioning group: event attendees.","There are a member attendees and c non-member attendees; divide member attendees by all attendees.")
+ }};
+ const senior={
+ essential:[
+ ()=>q(`A worker earns $${20+a}/hour for ${b} hours and time-and-a-half for ${c} overtime hours. Deduct $${a*5} in expenses. Find the remainder in dollars.`,(20+a)*(b+1.5*c)-a*5,"Calculate ordinary and overtime pay.","Add both and subtract expenses."),
+ ()=>q(`A car travels ${100*a} km at ${b} L/100 km. Fuel costs $1.80 per litre. Find fuel cost in dollars to cents.`,dp(a*b*1.8),"Calculate fuel consumption for the trip.","Multiply by the fuel price."),
+ ()=>q(`A room on a 1:100 plan measures ${a} cm by ${b} cm. Flooring costs $${c*10} per square metre. Find the flooring cost in dollars.`,a*b*c*10,"Convert the plan lengths into actual metres.","Calculate floor area and multiply by the unit cost."),
+ ()=>q(`A $${p} loan grows at ${b}% per year. A $${a*10} payment is made at the end of year 1 and no payment in year 2. Find balance after year 2 to cents.`,dp((p*(1+b/100)-a*10)*(1+b/100)),"Apply first year's interest and subtract payment.","Apply the second year's interest to the new balance.")],
+ general:[
+ ()=>q(`A cylindrical tank with radius ${a} m and height ${b} m is 75% full. Use π=3.14. Water costs $${c} per m³. Find water value to cents.`,dp(.75*3.14*a*a*b*c),"Calculate tank volume and multiply by 0.75.","Multiply by the price per cubic metre."),
+ ()=>q(`A ferry company charges $${a} per child and $${a+b} per adult. A group of ${b+c} people pays $${a*(b+c)+b*c}. Find the revenue from adult tickets alone.`,(a+b)*c,"Find the number of adults by comparing the total with an all-child group.","Multiply adult count by the adult ticket price."),
+ ()=>q(`A regression model is y=${a}+${b}x. The observed response at x=${c} is ${a+b*c+3}. At x=${c+1} it is ${a+b*(c+1)-1}. Find the sum of the two residuals.`,2,"Calculate each prediction and subtract it from its observation.","Add the residuals."),
+ ()=>q(`An investment starts at $${p}, earns ${b}% annually, and receives $${10*c} at each year end. Find its balance immediately after the second deposit to cents.`,dp((p*(1+b/100)+10*c)*(1+b/100)+10*c),"Apply first interest and deposit.","Apply second interest and deposit.")],
+ methods:[
+ ()=>q(`A quadratic has roots ${a} and ${-b} and leading coefficient ${c}. Find its y-intercept.`, -a*b*c,"Write f(x)=c(x−a)(x+b).","Evaluate at x=0."),
+ ()=>q(`A rectangle has perimeter ${4*a} and width x. Its length is ${2*a}−x. Use differentiation to find the maximum possible area.`,a*a,"Form A(x)=x(2a−x).","Set A′=2a−2x to zero, then evaluate at x=a."),
+ ()=>q(`Velocity is v(t)=${a}t+${b}. Initial position is ${c}. Find position at t=${k+2}.`,c+a*(k+2)**2/2+b*(k+2),"Integrate the velocity over the time interval.","Add the initial position."),
+ ()=>q(`The curves y=${a}x and y=x² intersect at x=0 and x=${a}. Find the enclosed area to 3 decimal places.`,dp(a**3/6,3),"For 0≤x≤a, the line lies above the parabola.","Integrate ax−x² from 0 to a.")],
+ specialist:[
+ ()=>q(`Two vectors u=(${a},${b}) and v=(${c},${a}). Find the dot product of u+v and u−v.`,a*a+b*b-c*c-a*a,"Expand (u+v)·(u−v)=u·u−v·v.","Subtract the squared magnitudes."),
+ ()=>q(`Let z=${a}+${b}i. Find the real part of z²+${c}z.`,a*a-b*b+c*a,"Expand z² using i²=−1.","Add the real part of cz."),
+ ()=>q(`A particle has r(t)=(${a}t²,${b}t²,${c}t). Find the squared speed at t=${k+1}.`,(2*a*(k+1))**2+(2*b*(k+1))**2+c*c,"Differentiate each position component.","Sum the squares of the velocity components."),
+ ()=>q(`A population has standard deviation ${a*b}. Two independent random samples have sizes ${b*b} and ${4*b*b}. Find the ratio of their standard errors, first to second, as a simplified ratio.`,"2:1","Compute standard error σ/√n for each sample.","The second sample's standard error is half the first.")]
+ };
+ return year<=10?lower[year][kind]():senior[kind][unit-1]();
+}
 const SECONDARY_CURRICULA={'Year 7':lowerYear(7),'Year 8':lowerYear(8),'Year 9':lowerYear(9),'Year 10':lowerYear(10),'Year 11':seniorYear(11),'Year 12':seniorYear(12)};
+// Each AC descriptor has representative practice, not a substitute for a teacher-assessed task.
+for(const d of V4_AC_DESCRIPTORS){const topics=SECONDARY_CURRICULA['Year '+d.year][d.strand].subStrands.practice.topics;topics['ac'+d.code]=topic(d.label,'AC9M'+d.code,()=>v4DescriptorBank(d.code,V4_DIFFICULTY));}
+for(let y=7;y<=12;y++){for(const [key,str] of Object.entries(SECONDARY_CURRICULA['Year '+y])){const mixed=str.subStrands.practice.topics;if(y<=10){const old=mixed.core.gen;mixed.core.gen=()=>V4_DIFFICULTY==='advanced'&&Math.random()<.5?v4ExamBank(y,key,0,V4_DIFFICULTY):old();mixed.exam=topic('Applied assessment practice','Original short-response practice',()=>Math.random()<.5?v4ExamBank(y,key,0,V4_DIFFICULTY):mixed.core.gen());}else{for(let u of y===11?[1,2]:[3,4]){const old=mixed['unit'+u].gen;mixed['unit'+u].gen=()=>V4_DIFFICULTY==='advanced'&&Math.random()<.5?v4ExamBank(y,key,u,V4_DIFFICULTY):old();mixed['exam'+u]=topic('Unit '+u+' — applied assessment practice','Original short-response practice',()=>Math.random()<.5?v4ExamBank(y,key,u,V4_DIFFICULTY):mixed['unit'+u].gen());}}}}
 function changeSecondaryYear(year){if(!SECONDARY_CURRICULA[year]) year='Year 7';CURRENT_YEAR=year;ACTIVE_CURRICULUM=SECONDARY_CURRICULA[year];try{localStorage.setItem('mmSecondaryYear',year);}catch(e){};let logo=$('nav-logo');if(logo)logo.textContent='🎓 Maths Master Snr '+year;document.title='Maths Master Snr '+year+' - Queensland 2027';showDashboard();}
 (function bootSecondary(){let sel=$('year-level-select');let saved=localStorage.getItem('mmSecondaryYear')||'Year 7';if(!SECONDARY_CURRICULA[saved]) saved='Year 7';if(sel)sel.value=saved;changeSecondaryYear(saved);})();
 
 showBonusNotification=function(){return;};
 openParentPinModal=function(){return;};
+
+// V4 strict answer validation; no partial-token acceptance.
+function v4Check(studentRaw,correctRaw,question=""){
+ const result=ok=>({correct:ok,partial:false,feedback:ok?"exact":String(studentRaw??"").trim()?"wrong":"empty",hint:ok?"":"Check your calculation and answer format."});
+ const norm=v=>String(v??"").trim().toLowerCase().replace(/[−–]/g,"-").replace(/⁄/g,"/").replace(/²/g,"^2").replace(/³/g,"^3").replace(/×|·/g,"*").replace(/÷/g,"/").replace(/^\$\s*/,"").replace(/^([+-]?\d[\d,.]*(?:\s*\/\s*\d+)?)\s*(?:cm\^2|cm\^3|mm\^2|mm\^3|km\/h|cm|mm|km|minutes|degrees|°|dollars|m\^2|m\^3|ml|metres|meters|litres|hours)\s*$/,"$1").replace(/^([+-]?\d[\d,.]*)\s+m$/,"$1").trim();
+ const compact=v=>norm(v).replace(/\s+/g,"");
+ const num=v=>{let t=norm(v);if(/^[+-]?\d{1,3}(,\d{3})+(\.\d+)?$/.test(t))t=t.replace(/,/g,"");const uf={"½":"1/2","⅓":"1/3","⅔":"2/3","¼":"1/4","¾":"3/4","⅛":"1/8","⅜":"3/8","⅝":"5/8","⅞":"7/8"};t=t.replace(/[½⅓⅔¼¾⅛⅜⅝⅞]/g,x=>uf[x]);let m=t.match(/^([+-]?\d+)\s+(\d+)\s*\/\s*(\d+)$/);if(m)return +m[3]===0?NaN:+m[1]+(m[1].startsWith("-")?-1:1)*m[2]/m[3];m=t.match(/^([+-]?\d+)\s*\/\s*([+-]?\d+)$/);if(m)return +m[2]===0?NaN:m[1]/m[2];if(/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?%?$/.test(t))return t.endsWith("%")?Number(t.slice(0,-1))/100:Number(t);return NaN;};
+ const near=(x,y)=>Number.isFinite(x)&&Number.isFinite(y)&&Math.abs(x-y)<=1e-9*Math.max(1,Math.abs(y));
+ // Parse only sums of monomials, never execute student input. Reject unsupported notation.
+ const poly=v=>{let t=compact(v);if(!t||t.length>200||!/[a-z]/.test(t))return null;let parts=t.match(/[+-]?[^+-]+/g);if(!parts||parts.join("")!==t)return null;let out={};for(let part of parts){let m=part.match(/^([+-]?)(?:(\d+(?:\.\d+)?|\.\d+)\*?)?([a-z])(?:\^([0-9]+))?$/);let key,val;if(m){let exp=m[4]===undefined?1:Number(m[4]);if(exp>20)return null;key=exp?m[3]+"^"+exp:"constant";val=(m[1]==="-"?-1:1)*(m[2]===undefined?1:Number(m[2]));}else if(/^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$/.test(part)){key="constant";val=Number(part);}else return null;out[key]=(out[key]||0)+val;}return out;};
+ const eq=(a,b)=>{let x=num(a),y=num(b);if(Number.isFinite(x)||Number.isFinite(y))return near(x,y);let p=poly(a),q=poly(b);if(p&&q){return [...new Set([...Object.keys(p),...Object.keys(q)])].every(k=>near(p[k]||0,q[k]||0));}return compact(a)===compact(b)&&!/^(?:nan|infinity|undefined|[+-]?\d+\/0)$/.test(compact(b));};
+ let a=norm(studentRaw),b=norm(correctRaw);
+ if(!a||!b)return result(false);
+ // The expected tuple includes explicit comma-space separators or the question requests multiple answers.
+ const tuple=/\b(?:enter (?:both solutions|x,\s*y)|enter its new x,\s*y|enter x,\s*y,\s*z)\b/i.test(question)||/,\s+/.test(b);
+ if(tuple){const split=v=>norm(v).replace(/^\s*\(|\)\s*$/g,"").replace(/\b[xyz]\s*=\s*/g,"").split(/\s*(?:,|;|\bor\b)\s*/);let x=split(a),y=split(b);if(x.some(v=>!v)||x.length!==y.length)return result(false);if(/both solutions/i.test(question)){const remaining=[...y];for(let v of x){let i=remaining.findIndex(w=>eq(v,w));if(i<0)return result(false);remaining.splice(i,1);}return result(true);}return result(x.every((v,i)=>eq(v,y[i])));}
+ if(/^(?:solve|find (?:the )?(?:stationary x-coordinate|gradient))/i.test(question)&&/^[xy]\s*=/.test(a)&&Number.isFinite(num(b)))a=a.replace(/^[xy]\s*=\s*/,"");
+ if(/\b(?:find|calculate|express|give|determine|state)\b[^?.]{0,65}\b(?:percentage|percent)\b/i.test(question)&&a.endsWith("%")&&!b.endsWith("%"))a=a.slice(0,-1);
+ // A simplified ratio must be in reduced integer terms, not just equivalent.
+ if(/^\d+\s*:\s*\d+$/.test(b)){
+   if(compact(a)===compact(b))return result(true);
+   const m=compact(a).match(/^(\d+):(\d+)$/), n=compact(b).split(":").map(Number);
+   if(m){const x=Number(m[1]),y=Number(m[2]);if(Number.isSafeInteger(x)&&Number.isSafeInteger(y)&&x>0&&y>0&&x/gcd(x,y)===n[0]&&y/gcd(x,y)===n[1])return {correct:false,partial:true,feedback:"unsimplified",hint:"That ratio is equivalent. Divide both terms by their highest common factor to simplify it fully."};}
+   return {correct:false,partial:false,feedback:"wrong",hint:"Check the order of the terms and divide both by the same factor."};
+ }
+ return result(eq(a,b));
+}
