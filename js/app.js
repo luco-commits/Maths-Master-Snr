@@ -540,7 +540,7 @@ function showStrand(k){
         onmouseleave="this.style.borderColor='#f0f0f0';this.style.boxShadow='0 2px 10px rgba(0,0,0,.04)'">
         <div>
           <div class="topic-row-title">${t.label}</div>
-          <div class="topic-row-code">${t.acCode} · 25 dynamic questions</div>
+          <div class="topic-row-code">${t.acCode} · 25 dynamic questions${v4ProgressLabel(k,ssK,tK)}</div>
         </div>
         <span class="topic-start-btn" style="background:${bg};border-color:${color}44;color:${accent}">Start →</span>
       </button>`).join('')}</div>`).join('');
@@ -619,8 +619,8 @@ function renderQuestion(){
       <button class="btn btn-outline" id="btn-working"
         style="border-color:${color};color:${accent}"
         onmouseenter="this.style.background='${bg}'" onmouseleave="this.style.background='white'"
-        onclick="revealWorking()">Review the method</button>
-      <button class="btn btn-gray" onclick="renderQuestion()">🔄 New Question</button>
+        onclick="revealWorking()" ${SNR_MODE==='exam'?'hidden':''}>Review the method</button>
+      <button class="btn btn-gray" onclick="renderQuestion()" ${SNR_MODE==='exam'?'disabled hidden':''}>🔄 New Question</button>
     </div>
 
     <!-- WORKING REVEAL -->
@@ -639,6 +639,7 @@ function renderQuestion(){
 //  CHECK ANSWER LOGIC
 // ═══════════════════════════════════════════════════════
 function doCheckAnswer(){
+  if(MARKED!==null)return;
   const typeInput = $('type-answer');
   const studentRaw = typeInput ? typeInput.value.trim() : '';
 
@@ -694,6 +695,7 @@ function doCheckAnswer(){
 }
 
 function showCheckResult(result, studentRaw){
+  studentRaw=String(studentRaw).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
   const el=$('check-result');
   if(!el) return;
   el.style.display='block';
@@ -819,6 +821,7 @@ function showNextBtn(){
 //  WORKING REVEAL
 // ═══════════════════════════════════════════════════════
 function revealWorking(){
+  if(SNR_MODE==='exam' && MARKED===null)return;
   if(WORKING_SHOWN) return;
   WORKING_SHOWN=true; STEPS_SHOWN=0;
   const {color,accent,bg}=SEL_STRAND;
@@ -2027,7 +2030,7 @@ function buildSeniorCommandBar(){
       <div class="command-stat"><strong>${completed}</strong><small>Sessions completed</small></div>
       <div class="command-stat"><strong>${best}%</strong><small>Best result</small></div>
     </div>
-    <p class="mode-description">${SNR_MODE==='exam'?'Exam mode provides one attempt per question and keeps worked solutions hidden until the response is submitted.':'Study mode provides up to three attempts and step by step support.'}</p>
+    <div style="margin-top:12px"><label for="v4-difficulty" style="color:#e7edf7;font-weight:700">Difficulty (new Space, Statistics and Probability banks)</label> <select id="v4-difficulty" onchange="setV4Difficulty(this.value)" style="max-width:100%;padding:10px;color:#e7edf7;background:#0b1424;border:1px solid #64748b;border-radius:8px;font:inherit"><option value="foundation" ${V4_DIFFICULTY==='foundation'?'selected':''}>Foundation</option><option value="intermediate" ${V4_DIFFICULTY==='intermediate'?'selected':''}>Intermediate</option><option value="advanced" ${V4_DIFFICULTY==='advanced'?'selected':''}>Advanced</option></select></div><p class="mode-description">${SNR_MODE==='exam'?'Exam mode provides one attempt per question and keeps worked solutions hidden until the response is submitted.':'Study mode provides up to three attempts and step by step support.'}</p>
   </section>`;
 }
 function setSnrMode(mode){SNR_MODE=mode;localStorage.setItem('snrMode',mode);MAX_ATTEMPTS=mode==='exam'?1:3;showDashboard();}
@@ -2038,8 +2041,11 @@ function showFormulaReference(){
  :['Compound interest: A = P(1 + r)ⁿ','Arithmetic sequence: tₙ = a + (n − 1)d','Binomial mean: E(X) = np','Differentiation: d/dx(xⁿ) = nxⁿ⁻¹','Trigonometry: sin²θ + cos²θ = 1'];
  const ov=document.createElement('div');ov.className='modal-overlay';ov.id='formula-modal';ov.innerHTML=`<div class="modal-card formula-card"><div class="eyebrow">REFERENCE</div><h2>Essential formulas</h2><p>${CURRENT_YEAR} quick reference</p><div class="formula-list">${content.map(x=>`<div>${x}</div>`).join('')}</div><button class="modal-btn modal-btn-primary" onclick="document.getElementById('formula-modal').remove()">Close reference</button></div>`;document.body.appendChild(ov);
 }
+function v4Progress(){try{return JSON.parse(localStorage.getItem('snrTopicProgressV4')||'{}')||{};}catch(e){return {};}}
+function v4ProgressKey(sk,ss,tk){return [CURRENT_YEAR,sk,ss,tk].join('|');}
+function v4ProgressLabel(sk,ss,tk){const p=v4Progress()[v4ProgressKey(sk,ss,tk)];return p?' · '+p.sessions+' completed · best '+p.best+'%':' · Not completed';}
 const _snrShowSessionEnd=showSessionEnd;
-showSessionEnd=function(){const result=Math.round((CORRECT/TOTAL_Q)*100);localStorage.setItem('snrCompleted',parseInt(localStorage.getItem('snrCompleted')||'0')+1);localStorage.setItem('snrBest',Math.max(result,parseInt(localStorage.getItem('snrBest')||'0')));_snrShowSessionEnd();};
+showSessionEnd=function(){if(SEL_TOPIC&&SEL_STRAND){try{const p=v4Progress(),key=v4ProgressKey(SEL_STRAND._key,SEL_TOPIC._ssKey,SEL_TOPIC._tKey),old=p[key]||{sessions:0,best:0};p[key]={sessions:old.sessions+1,best:Math.max(old.best,Math.round(CORRECT/TOTAL_Q*100))};localStorage.setItem('snrTopicProgressV4',JSON.stringify(p));}catch(e){}}const result=Math.round((CORRECT/TOTAL_Q)*100);localStorage.setItem('snrCompleted',parseInt(localStorage.getItem('snrCompleted')||'0')+1);localStorage.setItem('snrBest',Math.max(result,parseInt(localStorage.getItem('snrBest')||'0')));_snrShowSessionEnd();};
 
 // SECONDARY CURRICULUM MODULE - Queensland 2027
 function qObj(q,a,steps){return {q:q,a:String(a),steps:steps||['Apply the relevant rule or formula.','Substitute the known values.','Calculate and check the result.','✅ '+a]};}
@@ -2101,13 +2107,47 @@ function g10Number(){return pick([
 ()=>{let n=rnd(3,12),exact=n*100,approx=n*99;return qObj('A length of 100 cm is approximated as 99 cm. If '+n+' lengths are added, what is the absolute error in cm?',exact-approx,['Exact total = '+exact+' cm.','Approximate total = '+approx+' cm.','Difference = '+(exact-approx)+' cm.']);},
 ()=>{let n=rnd(2,9),exact=125*n,approx=130*n;return qObj('Each of '+n+' items costs $1.25. Estimating each as $1.30, by how many cents does the estimated total exceed the exact total?',approx-exact,['Exact total = '+exact+' cents.','Estimated total = '+approx+' cents.','Difference = '+(approx-exact)+' cents.']);}
 ]);}
+
+// V4 selected AC v9 practice; coverage is not exhaustive.
+function v4LowerBank(y,kind,level="intermediate"){
+ const k=level==="foundation"?1:level==="advanced"?3:2;
+ const n=(a,b)=>Math.floor(Math.random()*(b-a+1))+a;
+ const q=(q,a,...steps)=>({q,a:String(a),steps:[...steps,"Answer: "+a]});
+ const frac=(a,b)=>{let x=a,z=b;while(z){let t=x%z;x=z;z=t;}return (a/x)+"/"+(b/x);};
+ const a=n(2,4*k+2),b=n(2,3*k+2),c=n(2,3*k+3);
+ const banks={
+  "7":{
+   space:[()=>q(`Reflect (${a}, ${-b}) in the y-axis. Enter x, y.`,`${-a}, ${-b}`,"Reflection in the y-axis reverses x and preserves y."),()=>q(`A point (${a}, ${b}) moves ${c} units left and ${k} units up. Enter its new x, y.`,`${a-c}, ${b+k}`,`x = ${a} − ${c}; y = ${b} + ${k}.`),()=>q(`A triangle has side lengths ${a}, ${a}, ${a}. Classify by sides.`,"equilateral","All three sides are equal.")],
+   statistics:[()=>q(`Find the median of ${a}, ${a+b}, ${a+2*b}, ${a+3*b}, ${a+4*b}.`,a+2*b,"The five values are already ordered. Select the third."),()=>q(`Find the range of ${a}, ${a+b}, ${a+b+c}.`,b+c,`Subtract minimum ${a} from maximum ${a+b+c}.`),()=>q(`A survey records ${a}, ${a}, ${a+b}, ${a+c}. Find the mode.`,a,"The mode is the most frequent value.")],
+   probability:[()=>q(`A bag has ${a} red and ${b} blue counters. One is chosen uniformly. Find P(red) as a fraction.`,frac(a,a+b),`There are ${a+b} counters and ${a} favourable outcomes.`),()=>q(`A fair ${2*k+4}-sided spinner has one winning sector. Predict wins in ${(2*k+4)*a} spins.`,a,`Multiply the number of spins by 1/${2*k+4}.`)]},
+  "8":{
+   space:[()=>q(`Two similar triangles have corresponding sides ${a} and ${a*b}. Find the enlargement scale factor.`,b,`Scale factor = ${a*b} ÷ ${a}.`),()=>q(`A parallelogram has one angle ${20+5*a}°. Find the adjacent angle.`,160-5*a,"Adjacent angles in a parallelogram sum to 180°."),()=>q(`A point (${a}, ${b}, ${c}) moves ${k} units in the positive z direction. Enter x, y, z.`,`${a}, ${b}, ${c+k}`,"Only the z-coordinate changes.")],
+   statistics:[()=>q(`A random sample of ${10*(a+b)} students includes ${10*a} bus users. Find the sample proportion as a fraction.`,frac(a,a+b),"Divide the number of bus users by the sample size."),()=>q(`A school asks every enrolled student the same question. Is this a census or sample?`,"census","Every member of the target population is included."),()=>q(`Sample A has ${a*10} people and sample B has ${a*100} people, both randomly selected from the same population. Which generally has less sampling variation? Enter A or B.`,"B","Larger random samples generally have less sampling variation.")],
+   probability:[()=>q(`The probability of rain is ${a}/20. Find P(no rain) as a fraction.`,frac(20-a,20),"Complementary probabilities sum to one."),()=>q(`A café offers ${a} drinks and ${b} snacks. How many drink-and-snack combinations are possible?`,a*b,"Multiply the number of independent choices."),()=>q(`Of ${a+b+c} people, ${a} choose only tea, ${b} only coffee and ${c} both. How many choose tea?`,a+c,"Add the tea-only and both groups.")]},
+  "9":{
+   space:[()=>q(`A shape is enlarged by factor ${b}. A side was ${a} cm. Find its new length in cm.`,a*b,"Multiply every length by the scale factor."),()=>q(`A triangle of area ${a} cm² is enlarged by factor ${b}. Find its new area in cm².`,a*b*b,"Area changes by the square of the linear scale factor."),()=>q(`Two similar right triangles have opposite/adjacent lengths ${a}/${b} and ${a*c}/${b*c}. Enter their common tangent ratio as a fraction.`,frac(a,b),"The common scale cancels in the ratio.")],
+   statistics:[()=>q(`Five values are ${a}, ${a}, ${a}, ${a}, ${a+5*b}. Find the mean.`,a+b,`Total = ${5*a+5*b}; divide by 5.`),()=>q(`Group A has range ${a}, group B has range ${a+b}. Which group has greater spread by range? Enter A or B.`,"B","The larger range indicates greater spread by this measure."),()=>q(`A survey of school transport is conducted only among cyclists. Is the sample likely biased for estimating cycling across the school? Enter yes or no.`,"yes","Cyclists are overrepresented; other transport users are excluded.")],
+   probability:[()=>q(`A bag has ${a} red and ${b} blue balls. Two are drawn without replacement. Find P(both red) as a fraction.`,frac(a*(a-1),(a+b)*(a+b-1)),`P(first red) = ${a}/${a+b}; P(second red given first red) = ${a-1}/${a+b-1}.`,"Multiply the conditional probabilities."),()=>q(`A bag has ${a} red and ${b} blue balls. Two are drawn with replacement. Find P(both blue) as a fraction.`,frac(b*b,(a+b)**2),`Each draw has probability ${b}/${a+b}.`,"Multiply independent probabilities.")]},
+  "10":{
+   space:[()=>q(`A network has edges A–B, B–C and C–D. How many edges must be traversed on the shortest path from A to D?`,3,"The only path is A–B–C–D."),()=>q(`A circle has an inscribed angle of ${a*5}° subtending a chord. Find the central angle subtending the same minor arc.`,a*10,"The angle at the centre is twice the angle at the circumference on the same arc."),()=>q(`A connected tree network has ${a+b} vertices. How many edges does it have?`,a+b-1,"A tree with n vertices has n − 1 edges.")],
+   statistics:[()=>q(`A boxplot has Q1 = ${a}, median = ${a+b}, Q3 = ${a+b+c}. Find the interquartile range.`,b+c,"IQR = Q3 − Q1."),()=>q(`The points (1, ${a}), (2, ${a+b}), (3, ${a+2*b}), (4, ${a+3*b}) form a scatterplot. Is the association positive, negative or zero?`,"positive","As x increases, y increases."),()=>q(`In a two-way table, ${a} girls and ${b} boys choose art; ${c} girls choose music. How many girls are represented?`,a+c,"Sum the girls' counts across the two categories.")],
+   probability:[()=>q(`Of ${a+b+c} students, ${a+b} play sport and ${a} of those play tennis. Given a student plays sport, find P(tennis) as a fraction.`,frac(a,a+b),"Restrict the denominator to students who play sport."),()=>q(`In ${10*(a+b)} trials where A occurred, B occurred ${10*a} times. Estimate P(B given A) as a fraction.`,frac(a,a+b),"Conditional relative frequency = trials with both ÷ trials with A.")]}
+ };
+ const pool=banks[y][kind];return pool[n(0,pool.length-1)]();
+}
+const V4_LOWER_CODES={"7":{"space":"AC9M7SP02–03","statistics":"AC9M7ST01","probability":"AC9M7P01"},"8":{"space":"AC9M8SP01–03","statistics":"AC9M8ST01–03","probability":"AC9M8P01–02"},"9":{"space":"AC9M9SP01–02","statistics":"AC9M9ST02–03","probability":"AC9M9P01"},"10":{"space":"AC9M10SP01–02","statistics":"AC9M10ST02–04","probability":"AC9M10P01–02"}};
+const V4_LOWER_LABELS={"7":["Shape properties and transformations","Centre and spread","Single-stage chance"],"8":["Similarity, quadrilaterals and coordinates","Sampling and census","Complements and combinations"],"9":["Enlargements and similar triangles","Sampling bias and comparing data","Compound events"],"10":["Networks and geometric theorems","Boxplots, association and tables","Conditional probability"]};
+let V4_DIFFICULTY='intermediate';
+try {const d=localStorage.getItem('snrDifficulty');if(['foundation','intermediate','advanced'].includes(d))V4_DIFFICULTY=d;}catch(e){}
+function setV4Difficulty(d){if(!['foundation','intermediate','advanced'].includes(d))return;V4_DIFFICULTY=d;try{localStorage.setItem('snrDifficulty',d);}catch(e){}showDashboard();}
+
 function lowerYear(y){let ys=String(y);let na=y===7?g7Number:y===8?g8Number:y===9?g9Number:g10Number;let alg=y===7?g7Algebra:y===8?g8Algebra:y===9?g9Algebra:g10Algebra;let mea=y===7?g7Measure:y===8?g8Measure:y===9?g9Measure:g10Measure;return {
  number:strand('Number','🔢','#FF6B6B','#CC2200','#FFF4F4',{core:topic(y===7?'Rational numbers, integers, ratios and indices':y===8?'Real numbers, exponents and rational operations':y===9?'Real numbers':'Effects of numerical approximation','AC9M'+ys+'N',na)}),
  algebra:strand('Algebra','🔡','#4ECDC4','#1A8A82','#F0FFFD',{core:topic(y===7?'Variables, formulas and linear equations':y===8?'Linear expressions, equations and graphs':y===9?'Quadratics and coordinate geometry':'Equations, inequalities and exponential relations','AC9M'+ys+'A',alg)}),
  measurement:strand('Measurement','📏','#45B7D1','#1A7A9A','#F0F8FF',{core:topic(y===7?'Area, volume and angle relationships':y===8?'Circles, time, rates and Pythagoras':y===9?'Prisms, cylinders, scientific notation and trigonometry':'Surface area, volume, error and trigonometry','AC9M'+ys+'M',mea)}),
- space:strand('Space','📐','#A29BFE','#5A4FCF','#F5F3FF',{core:topic('Spatial reasoning and transformations','AC9M'+ys+'SP',mea)}),
- statistics:strand('Statistics','📊','#FD79A8','#C0145A','#FFF0F6',{core:topic('Data, sampling and statistical investigations','AC9M'+ys+'ST',()=>gStats(y))}),
- probability:strand('Probability','🎲','#FDCB6E','#B8860B','#FFFBF0',{core:topic('Chance, compound events and probability','AC9M'+ys+'P',()=>gProb(y))})};}
+ space:strand('Space','📐','#A29BFE','#5A4FCF','#F5F3FF',{core:topic(V4_LOWER_LABELS[y][0],V4_LOWER_CODES[y].space,()=>v4LowerBank(y,'space',V4_DIFFICULTY))}),
+ statistics:strand('Statistics','📊','#FD79A8','#C0145A','#FFF0F6',{core:topic(V4_LOWER_LABELS[y][1],V4_LOWER_CODES[y].statistics,()=>v4LowerBank(y,'statistics',V4_DIFFICULTY))}),
+ probability:strand('Probability','🎲','#FDCB6E','#B8860B','#FFFBF0',{core:topic(V4_LOWER_LABELS[y][2],V4_LOWER_CODES[y].probability,()=>v4LowerBank(y,'probability',V4_DIFFICULTY))})};}
 // V4 starter banks: selected unit skills, not exhaustive syllabus coverage.
 function seniorBank(key,u){
  const banks={
