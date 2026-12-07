@@ -1,0 +1,24 @@
+'use strict';
+// Run from repository root: node tests/v4-smoke.cjs
+function runV4Smoke(source){
+ const assert=(v,m)=>{if(!v)throw Error(m)};
+ const store=new Map([["snrCompleted","7"],["snrBest","80"],["mmSecondaryYear","Year 7"]]),els=new Map();
+ const node=()=>({style:{setProperty(){},removeProperty(){}},classList:{add(){},remove(){},toggle(){},contains(){return false}},addEventListener(){},removeEventListener(){},appendChild(){},remove(){},querySelectorAll(){return []},getBoundingClientRect(){return {width:600,height:280,left:0,top:0}},getContext(){return new Proxy({}, {get:(t,k)=>t[k]||(()=>{})})},toDataURL(){return "data:image/png;base64,"},scrollIntoView(){},focus(){},innerHTML:"",textContent:"",value:"",clientWidth:600,offsetWidth:600});
+ const document={getElementById(k){if(!els.has(k))els.set(k,node());return els.get(k)},documentElement:node(),body:node(),createElement:node,querySelectorAll(){return []},addEventListener(){},removeEventListener(){}};
+ const localStorage={getItem(k){return store.get(k)||null},setItem(k,v){store.set(k,String(v))}};
+ const test=new Function("document","localStorage","navigator","window","setTimeout","ResizeObserver","Image",source+"\nreturn {curricula:SECONDARY_CURRICULA,check:v4Check,change:changeSecondaryYear,showStrand,showTopic,mode:setSnrMode,difficulty:setV4Difficulty,answer:doCheckAnswer,next:nextQuestion,working:revealWorking,coverage:v4Coverage,state:()=>({q:CUR_Q,correct:CORRECT,marked:MARKED,working:WORKING_SHOWN,number:Q_NUM,view:VIEW})};");
+ const app=test(document,localStorage,{}, {innerWidth:800,innerHeight:800,addEventListener(){}},()=>0,class {observe(){}},class {});
+ let n=0,renders=0;const coverage={};
+ for(let d of ["foundation","intermediate","advanced"]){app.difficulty(d);for(let [year,ss] of Object.entries(app.curricula)){app.change(year);coverage[year]=app.coverage().total;for(let [k,strand] of Object.entries(ss)){app.showStrand(k);for(let [sk,sub] of Object.entries(strand.subStrands)){for(let [tk,t] of Object.entries(sub.topics)){for(let i=0;i<30;i++){let q=t.gen();assert(q.q&&q.a&&q.steps?.length>=2&&!/NaN|Infinity|undefined/.test(q.a),JSON.stringify(q));assert(app.check(q.a,q.a,q.q).correct,"Canonical rejected "+JSON.stringify(q));assert(!app.check("not a valid answer",q.a,q.q).correct,"Invalid accepted "+JSON.stringify(q));n++;}app.showTopic(sk,tk);assert(document.getElementById("app").innerHTML.includes("q-card"),"Question not rendered");renders++;}}}}}
+ assert(Object.values(coverage).reduce((a,b)=>a+b,0)===177,"Expected 177 targeted curriculum areas");
+ const cases=[["2/4","0.5","",true],["-2 3/4","-2.75","",true],["½","0.5","",true],["12junk","12","",false],["1/0","0","",false],["x=4","4","Solve 2x=8.",true],["4, 3","3, 4","Enter both solutions",true],["4, 3","3, 4","Enter x, y.",false],["(3,4,5)","3, 4, 5","Enter x, y, z.",true],["3,4,6","3, 4, 5","Enter x, y, z.",false],["4+2*x","2x+4","Differentiate",true],["2x+5","2x+4","Differentiate",false],["x^2+2x+1","1+2*x+x²","Expand",true],["3x+x","4x","Expand",true],["$1,250.00","1250","",true],["15%","15","Find percentage error",true],["15%","0.15","Find probability",true],["2:4","1:2","Simplify ratio",false],["1:2","1:2","Simplify ratio",true],["2,2","2, 3","Enter both solutions",false],["incorrect irrational","irrational","",false],["alert(1)","1","",false],["3x","3y","",false],["7 cm²","7","Find area",true],["1,234","1234","",true],["1,234","1, 234","Enter x, y.",true],["2/0","2/0","",false]];
+ for(let c of cases)assert(app.check(...c.slice(0,3)).correct===c[3],JSON.stringify(c));
+ app.change("Year 7");app.mode("exam");app.showStrand("number");app.showTopic("practice","ac7N01");app.working();assert(!app.state().working,"Exam working exposed before marking");app.next();assert(app.state().number===1,"Unmarked question skipped");
+ document.getElementById("type-answer").value="not a valid answer";app.answer();assert(app.state().marked==="wrong","Exam did not mark after one attempt");assert(app.state().working,"Worked solution not revealed after wrong response");app.next();
+ for(let j=2;j<=25;j++){document.getElementById("type-answer").value=app.state().q.a;app.answer();const correct=app.state().correct;app.answer();assert(app.state().correct===correct,"Repeated marking increments score");app.next();}
+ assert(store.get("snrCompleted")==="8","Old global history not preserved");assert(store.get("snrBest")==="96","Best score incorrect");
+ const progress=JSON.parse(store.get("snrTopicProgressV4"));assert(progress["Year 7|number|practice|ac7N01"].sessions===1&&progress["Year 7|number|practice|ac7N01"].best===96,"Topic progress not saved");
+ app.change("Year 7");assert(app.coverage().done===1,"Coverage not updated");
+ return {generated:n,renders,answerChecks:cases.length,coverage,examSession:"passed",legacyProgress:"passed"};
+}
+const fs=require('node:fs');console.log(JSON.stringify(runV4Smoke(fs.readFileSync('js/app.js','utf8')),null,2));
