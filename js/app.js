@@ -2464,6 +2464,11 @@ function v4Check(studentRaw,correctRaw,question=""){
  if(/^(?:solve|find (?:the )?(?:stationary x-coordinate|gradient))/i.test(question)&&/^[xy]\s*=/.test(a)&&Number.isFinite(num(b)))a=a.replace(/^[xy]\s*=\s*/,"");
  if(/\b(?:find|calculate|express|give|determine|state)\b[^?.]{0,65}\b(?:percentage|percent)\b/i.test(question)&&a.endsWith("%")&&!b.endsWith("%"))a=a.slice(0,-1);
  // A simplified ratio must be in reduced integer terms, not just equivalent.
- if(/^\d+\s*:\s*\d+$/.test(b)){return result(compact(a)===compact(b));}
+ if(/^\d+\s*:\s*\d+$/.test(b)){
+   if(compact(a)===compact(b))return result(true);
+   const m=compact(a).match(/^(\d+):(\d+)$/), n=compact(b).split(":").map(Number);
+   if(m){const x=Number(m[1]),y=Number(m[2]);if(Number.isSafeInteger(x)&&Number.isSafeInteger(y)&&x>0&&y>0&&x/gcd(x,y)===n[0]&&y/gcd(x,y)===n[1])return {correct:false,partial:true,feedback:"unsimplified",hint:"That ratio is equivalent. Divide both terms by their highest common factor to simplify it fully."};}
+   return {correct:false,partial:false,feedback:"wrong",hint:"Check the order of the terms and divide both by the same factor."};
+ }
  return result(eq(a,b));
 }

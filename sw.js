@@ -1,5 +1,5 @@
 const CACHE_NAME = 'maths-master-snr-v4-2027-curriculum';
-const APP_ASSETS = ['./','./index.html','./css/styles.css','./js/app.js','./manifest.json','./assets/secondary-icon-192.png','./assets/secondary-icon-512.png','./assets/secondary-apple-touch-icon.png'];
+const APP_ASSETS = ['./','./index.html','./css/styles.css?v=v4-2027','./js/app.js?v=v4-2027','./manifest.json','./assets/secondary-icon-192.png','./assets/secondary-icon-512.png','./assets/secondary-apple-touch-icon.png'];
 self.addEventListener('install', event => event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(APP_ASSETS)).then(() => self.skipWaiting())));
 self.addEventListener('activate', event => event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(key => key.startsWith('maths-master-snr-') && key !== CACHE_NAME).map(key => caches.delete(key)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', event => {
