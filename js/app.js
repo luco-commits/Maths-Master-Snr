@@ -458,7 +458,9 @@ function genComplementary(){
 // ═══════════════════════════════════════════════════════
 //  RENDERING
 // ═══════════════════════════════════════════════════════
+let v4CanvasObserver=null;
 function render(html){
+  if(v4CanvasObserver){v4CanvasObserver.disconnect?.();v4CanvasObserver=null;}canvas=null;ctx=null;isDrawing=false;
   const app=$('app');
   app.innerHTML=html;
   app.classList.remove('fade-up');
@@ -867,7 +869,6 @@ function nextQuestion(){
 function showSessionEnd(){
   const {color,accent,bg,emoji,label}=SEL_STRAND;
   const pct=Math.round((CORRECT/TOTAL_Q)*100);
-  const grade=pct>=90?'A+':pct>=80?'A':pct>=70?'B':pct>=60?'C':'Keep Practising!';
   const msg=pct>=90?'Outstanding! You\'re absolutely smashing it! 🏆':pct>=80?'Excellent! Strong practice result! ⭐':pct>=70?'Great effort! Keep pushing! 💪':'Good start! Review the step-by-step working and try again. You\'ve got this! 🌟';
   render(`
     <div class="end-card">
@@ -989,21 +990,18 @@ function initWorkspace(){
   canvas.addEventListener('touchstart',e=>{e.preventDefault();startDraw(e.touches[0]);},{passive:false});
   canvas.addEventListener('touchmove',e=>{e.preventDefault();draw(e.touches[0]);},{passive:false});
   canvas.addEventListener('touchend',e=>{e.preventDefault();endDraw();},{passive:false});
-  const ro=new ResizeObserver(resizeCanvas);
-  ro.observe(canvas.parentElement);
+  if(typeof ResizeObserver==='function'){v4CanvasObserver=new ResizeObserver(resizeCanvas);v4CanvasObserver.observe(canvas.parentElement);}
 }
 
 function resizeCanvas(){
-  if(!canvas) return;
-  const wrap=$('canvas-wrap'); if(!wrap) return;
-  const w=wrap.clientWidth||window.innerWidth-32;
-  const old=canvas.toDataURL();
-  canvas.width=w;
-  canvas.height=Math.max(240,Math.round(w*0.42));
-  const img=new Image();
-  img.onload=()=>{if(ctx)ctx.drawImage(img,0,0);};
-  img.src=old;
-  if(ctx){ctx.lineCap='round';ctx.lineJoin='round';ctx.strokeStyle=drawColor;ctx.lineWidth=drawSize;}
+  if(!canvas)return;
+  const wrap=$('canvas-wrap');if(!wrap)return;
+  const w=Math.max(1,Math.round(wrap.clientWidth||window.innerWidth-32)),h=Math.max(240,Math.round(w*.42));
+  if(canvas.width===w&&canvas.height===h)return;
+  const copy=document.createElement('canvas');copy.width=canvas.width||1;copy.height=canvas.height||1;
+  if(canvas.width&&canvas.height)copy.getContext('2d').drawImage(canvas,0,0);
+  canvas.width=w;canvas.height=h;ctx=canvas.getContext('2d');
+  ctx.drawImage(copy,0,0,copy.width,copy.height,0,0,w,h);ctx.lineCap='round';ctx.lineJoin='round';ctx.strokeStyle=drawColor;ctx.lineWidth=drawSize;
 }
 
 function getPos(e){
@@ -2045,7 +2043,7 @@ function showFormulaReference(){
  :['Compound interest: A = P(1 + r)ⁿ','Arithmetic sequence: tₙ = a + (n − 1)d','Binomial mean: E(X) = np','Differentiation: d/dx(xⁿ) = nxⁿ⁻¹','Trigonometry: sin²θ + cos²θ = 1'];
  const ov=document.createElement('div');ov.className='modal-overlay';ov.id='formula-modal';ov.innerHTML=`<div class="modal-card formula-card"><div class="eyebrow">REFERENCE</div><h2>Essential formulas</h2><p>${CURRENT_YEAR} quick reference</p><div class="formula-list">${content.map(x=>`<div>${x}</div>`).join('')}</div><button class="modal-btn modal-btn-primary" onclick="document.getElementById('formula-modal').remove()">Close reference</button></div>`;document.body.appendChild(ov);
 }
-function v4Progress(){try{return JSON.parse(localStorage.getItem('snrTopicProgressV4')||'{}')||{};}catch(e){return {};}}
+function v4Progress(){try{const p=JSON.parse(localStorage.getItem('snrTopicProgressV4')||'{}');return p&&typeof p==='object'&&!Array.isArray(p)?p:{};}catch(e){return {};}}
 function v4ProgressKey(sk,ss,tk){return [CURRENT_YEAR,sk,ss,tk].join('|');}
 function v4ProgressLabel(sk,ss,tk){const p=v4Progress()[v4ProgressKey(sk,ss,tk)];return p?' · '+p.sessions+' completed · best '+p.best+'%':' · Not completed';}
 const _snrShowSessionEnd=showSessionEnd;
@@ -2152,7 +2150,7 @@ function v4CoreBank(y,kind,level){
  const q=(q,a,...steps)=>({q,a:String(a),steps:[...steps,"Answer: "+a]});
  const gcd=(a,b)=>b?gcd(b,a%b):a;
  const frac=(a,b)=>{let g=gcd(a,b);return a/g+"/"+b/g;};
- const dp=(x,n=2)=>x.toFixed(n);
+ const dp=(x,n=2)=>(Math.round((x+Number.EPSILON*Math.max(1,Math.abs(x)))*10**n)/10**n).toFixed(n);
  const banks={
  7:{
  number:[()=>q(`Find the square root of ${a*a}.`,a,`The principal square root is positive; ${a} × ${a} = ${a*a}.`),()=>q(`Simplify the ratio ${a*c}:${b*c}.`,`${a/gcd(a,b)}:${b/gcd(a,b)}`,`Divide both terms by HCF ${c*gcd(a,b)}.`),()=>q(`Calculate ${-a} + ${b} − ${c}.`,-a+b-c,"Add b, then subtract c."),()=>q(`A $${a*10} item is discounted by ${5*b}%. Find its sale price in dollars.`,dp(a*10*(1-5*b/100)),"Find the remaining percentage and multiply by the original price."),()=>q(`Calculate ${a}/${c} + ${b}/${c}. Give the result as a fraction.`,frac(a+b,c),"Add the numerators; keep the denominator, then simplify."),()=>q(`Write ${2**a} as a power of 2. Enter the exponent.`,a,"Repeatedly divide by 2 until reaching 1; count the divisions.")],
@@ -2191,7 +2189,7 @@ function v4SeniorBank(key,u,level){
  const rnd=(a,b)=>Math.floor(Math.random()*(b-a+1))+a;
  const a=rnd(2,5*k),b=rnd(2,4*k),c=rnd(2,3*k+1),p=100*a, rate=b, t=k+1;
  const q=(q,a,...steps)=>({q,a:String(a),steps:[...steps,"Answer: "+a]});
- const money=x=>x.toFixed(2);
+ const money=x=>(Math.round((x+Number.EPSILON*Math.max(1,Math.abs(x)))*100)/100).toFixed(2);
  const banks={
  essential:[
  [()=>q(`A worker earns $${20+a} per hour for ${b} hours. What is gross pay in dollars?`,(20+a)*b,`Multiply hourly pay by hours: ${20+a} × ${b}.`),()=>q(`A weekly budget is $${p}. Rent is $${40*a} and food is $${20*a}. How much remains in dollars?`,40*a,"Subtract both expenses from income."),()=>q(`Daily travel times are ${a}, ${a+b}, ${a+2*b} minutes. Find the mean.`,a+b,"Sum the three values and divide by 3.")],
@@ -2201,7 +2199,7 @@ function v4SeniorBank(key,u,level){
  ],
  general:[
  [()=>q(`Find simple interest on $${p} at ${rate}% per annum for ${t} years, in dollars.`,money(p*rate*t/100),"I = Prt."),()=>q(`A tank is ${a} m long, ${b} m wide and ${c} m high. Find volume in cubic metres.`,a*b*c,"Multiply the three dimensions."),()=>q(`A taxi costs $${a} plus $${b} per kilometre. Find the distance in km when the fare is $${a+b*c}.`,c,"Subtract the fixed charge and divide by the per-kilometre charge.")],
- [()=>q(`A ladder reaches ${3*a} m up a wall and its foot is ${4*a} m away. Find ladder length in metres.`,5*a,"Use Pythagoras: square both legs, add and take the square root."),()=>q(`A matrix has first row [${a}, ${b}] and second row [${c}, ${a+b}]. Find the determinant.`,a*(a+b)-b*c,"For a 2 × 2 matrix, determinant = top-left × bottom-right − top-right × bottom-left."),()=>q(`Find the median of ${a}, ${a+b}, ${a+2*b}, ${a+3*b}, ${a+4*b}.`,a+2*b,"The median is the middle ordered observation.")],
+ [()=>q(`A ladder reaches ${3*a} m up a wall and its foot is ${4*a} m away. Find ladder length in metres.`,5*a,"Use Pythagoras: square both legs, add and take the square root."),()=>q(`A matrix has first row [${a}, ${b}] and second row [${c}, ${a+b}]. Multiply the matrix by 2. Find its new entry in row 2, column 1.`,2*c,"Scalar multiplication multiplies every matrix entry by 2."),()=>q(`Find the median of ${a}, ${a+b}, ${a+2*b}, ${a+3*b}, ${a+4*b}.`,a+2*b,"The median is the middle ordered observation.")],
  [()=>q(`An arithmetic sequence starts at ${a} and increases by ${b}. Find term ${c+2}.`,a+(c+1)*b,"Use Tₙ = a + (n − 1)d."),()=>q(`A regression model predicts y = ${a} + ${b}x. Find the predicted y when x = ${c}.`,a+b*c,"Substitute x into the regression equation."),()=>q(`Quarterly sales were ${a*10}, ${b*10} and ${c*10}. Find the 3-point moving average to 2 decimal places.`,((a+b+c)*10/3).toFixed(2),"Sum the three observations and divide by 3.")],
  [()=>q(`Invest $${p} at ${rate}% p.a., compounded annually for ${t} years. Find final value in dollars, to cents.`,money(p*(1+rate/100)**t),"Use A = P(1 + r)ⁿ."),()=>q(`A connected tree network has ${a+b} vertices. Find its number of edges.`,a+b-1,"A tree with n vertices has n − 1 edges."),()=>q(`Routes A–B and B–C cost ${a} and ${b}. Direct A–C costs ${a+b+c}. Find cheapest cost from A to C.`,a+b,"Compare direct cost with the sum of costs through B.")]
  ],
@@ -2225,7 +2223,7 @@ function v4SeniorTopic(subject,unit,t,level){
  const rand=(a,b)=>Math.floor(Math.random()*(b-a+1))+a;
  const a=rand(2,4*k+2),b=rand(2,3*k+2),c=rand(2,3*k+3),p=100*a;
  const q=(q,a,...steps)=>({q,a:String(a),steps:[...steps,"Answer: "+a]});
- const dp=(x,n=2)=>x.toFixed(n);
+ const dp=(x,n=2)=>(Math.round((x+Number.EPSILON*Math.max(1,Math.abs(x)))*10**n)/10**n).toFixed(n);
  const gcd=(a,b)=>b?gcd(b,a%b):a;
  const frac=(a,b)=>{let g=gcd(a,b);return a/g+"/"+b/g;};
  const topics={
@@ -2265,11 +2263,11 @@ function v4DescriptorBank(code,level){
  const q=(q,a,...steps)=>({q,a:String(a),steps:[...steps,"Answer: "+a]});
  const gcd=(a,b)=>b?gcd(b,a%b):a;
  const frac=(a,b)=>{let g=gcd(a,b);return a/g+"/"+b/g;};
- const dp=(x,n=2)=>x.toFixed(n);
+ const dp=(x,n=2)=>(Math.round((x+Number.EPSILON*Math.max(1,Math.abs(x)))*10**n)/10**n).toFixed(n);
  const cases={
  "7N01":()=>q(`A square has area ${a*a} cm². Find its side length in cm.`,a,"Side length is the positive square root of the area."),
  "7N02":()=>q(`In the prime factorisation of ${2**b*3**a}, what is the exponent of 3?`,a,`The number is 2^${b} × 3^${a}.`,"The exponent counts the factors of 3."),
- "7N03":()=>q(`In expanded notation, the digit ${a%9+1} in ${a%9+1}00${b%10} represents how many units?`,(a%9+1)*1000,"The first digit is in the thousands place."),
+ "7N03":()=>q(`In expanded notation, the leading digit of ${a%9+1}00${b%10} represents how many units?`,(a%9+1)*1000,"The first digit is in the thousands place."),
  "7N04":()=>q(`Convert ${a}/${a+b} to a decimal to 3 decimal places.`,dp(a/(a+b),3),"Divide numerator by denominator; round at the end."),
  "7N05":()=>q(`Round ${a}.${b%10}${c%10}${(a+b)%10} to 2 decimal places.`,dp(Number(`${a}.${b%10}${c%10}${(a+b)%10}`)),"Look at the third decimal digit. Round the hundredths digit up if it is 5 or more."),
  "7N06":()=>q(`A recipe needs ${a}/${b} L of milk. You make ${c} batches. Find the total in litres as a fraction.`,frac(a*c,b),"Multiply the numerator by the number of batches and reduce."),
@@ -2378,7 +2376,7 @@ function v4ExamBank(year,kind,unit,level){
  const rand=(a,b)=>Math.floor(Math.random()*(b-a+1))+a;
  const a=rand(2,3*k+3),b=rand(2,3*k+2),c=rand(2,3*k+1),p=100*a;
  const q=(q,a,...steps)=>({q,a:String(a),steps:[...steps,"Answer: "+a]});
- const dp=(x,n=2)=>x.toFixed(n);
+ const dp=(x,n=2)=>(Math.round((x+Number.EPSILON*Math.max(1,Math.abs(x)))*10**n)/10**n).toFixed(n);
  const gcd=(a,b)=>b?gcd(b,a%b):a;
  const frac=(a,b)=>{let g=gcd(a,b);return a/g+"/"+b/g;};
  const lower={
@@ -2451,7 +2449,7 @@ openParentPinModal=function(){return;};
 // V4 strict answer validation; no partial-token acceptance.
 function v4Check(studentRaw,correctRaw,question=""){
  const result=ok=>({correct:ok,partial:false,feedback:ok?"exact":String(studentRaw??"").trim()?"wrong":"empty",hint:ok?"":"Check your calculation and answer format."});
- const norm=v=>String(v??"").trim().toLowerCase().replace(/[−–]/g,"-").replace(/⁄/g,"/").replace(/²/g,"^2").replace(/³/g,"^3").replace(/×|·/g,"*").replace(/÷/g,"/").replace(/^\$\s*/,"").replace(/\s*(?:cm\^2|cm\^3|km\/h|cm|km|minutes|degrees|°|dollars|m\^2|m\^3|ml|metres|meters|litres|hours|m)\s*$/,"").trim();
+ const norm=v=>String(v??"").trim().toLowerCase().replace(/[−–]/g,"-").replace(/⁄/g,"/").replace(/²/g,"^2").replace(/³/g,"^3").replace(/×|·/g,"*").replace(/÷/g,"/").replace(/^\$\s*/,"").replace(/^([+-]?\d[\d,.]*(?:\s*\/\s*\d+)?)\s*(?:cm\^2|cm\^3|mm\^2|mm\^3|km\/h|cm|mm|km|minutes|degrees|°|dollars|m\^2|m\^3|ml|metres|meters|litres|hours)\s*$/,"$1").replace(/^([+-]?\d[\d,.]*)\s+m$/,"$1").trim();
  const compact=v=>norm(v).replace(/\s+/g,"");
  const num=v=>{let t=norm(v);if(/^[+-]?\d{1,3}(,\d{3})+(\.\d+)?$/.test(t))t=t.replace(/,/g,"");const uf={"½":"1/2","⅓":"1/3","⅔":"2/3","¼":"1/4","¾":"3/4","⅛":"1/8","⅜":"3/8","⅝":"5/8","⅞":"7/8"};t=t.replace(/[½⅓⅔¼¾⅛⅜⅝⅞]/g,x=>uf[x]);let m=t.match(/^([+-]?\d+)\s+(\d+)\s*\/\s*(\d+)$/);if(m)return +m[3]===0?NaN:+m[1]+(m[1].startsWith("-")?-1:1)*m[2]/m[3];m=t.match(/^([+-]?\d+)\s*\/\s*([+-]?\d+)$/);if(m)return +m[2]===0?NaN:m[1]/m[2];if(/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?%?$/.test(t))return t.endsWith("%")?Number(t.slice(0,-1))/100:Number(t);return NaN;};
  const near=(x,y)=>Number.isFinite(x)&&Number.isFinite(y)&&Math.abs(x-y)<=1e-9*Math.max(1,Math.abs(y));
@@ -2462,9 +2460,9 @@ function v4Check(studentRaw,correctRaw,question=""){
  if(!a||!b)return result(false);
  // The expected tuple includes explicit comma-space separators or the question requests multiple answers.
  const tuple=/\b(?:enter (?:both solutions|x,\s*y)|enter its new x,\s*y|enter x,\s*y,\s*z)\b/i.test(question)||/,\s+/.test(b);
- if(tuple){const split=v=>norm(v).replace(/^\s*\(|\)\s*$/g,"").replace(/\b[xyz]\s*=\s*/g,"").split(/\s*(?:,|;|\bor\b)\s*/).filter(x=>x!=="");let x=split(a),y=split(b);if(x.length!==y.length)return result(false);if(/both solutions/i.test(question)){const remaining=[...y];for(let v of x){let i=remaining.findIndex(w=>eq(v,w));if(i<0)return result(false);remaining.splice(i,1);}return result(true);}return result(x.every((v,i)=>eq(v,y[i])));}
+ if(tuple){const split=v=>norm(v).replace(/^\s*\(|\)\s*$/g,"").replace(/\b[xyz]\s*=\s*/g,"").split(/\s*(?:,|;|\bor\b)\s*/);let x=split(a),y=split(b);if(x.some(v=>!v)||x.length!==y.length)return result(false);if(/both solutions/i.test(question)){const remaining=[...y];for(let v of x){let i=remaining.findIndex(w=>eq(v,w));if(i<0)return result(false);remaining.splice(i,1);}return result(true);}return result(x.every((v,i)=>eq(v,y[i])));}
  if(/^(?:solve|find (?:the )?(?:stationary x-coordinate|gradient))/i.test(question)&&/^[xy]\s*=/.test(a)&&Number.isFinite(num(b)))a=a.replace(/^[xy]\s*=\s*/,"");
- if(/percentage|percent\b/i.test(question)&&a.endsWith("%")&&!b.endsWith("%"))a=a.slice(0,-1);
+ if(/\b(?:find|calculate|express|give|determine|state)\b[^?.]{0,65}\b(?:percentage|percent)\b/i.test(question)&&a.endsWith("%")&&!b.endsWith("%"))a=a.slice(0,-1);
  // A simplified ratio must be in reduced integer terms, not just equivalent.
  if(/^\d+\s*:\s*\d+$/.test(b)){return result(compact(a)===compact(b));}
  return result(eq(a,b));
